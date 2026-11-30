@@ -53,3 +53,4 @@ next-env.d.ts
 
 # narration cache for the walkthrough video (scripts/voiceover.ts)
 /.voiceover/
+__pycache__/
