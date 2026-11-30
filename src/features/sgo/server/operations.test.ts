@@ -339,7 +339,7 @@ describe("SGO dashboard operations", () => {
     expect(home.reportingYear).toBe(2026);
     expect(home.checklist.items.length).toBeGreaterThan(0);
     expect(home.attention.map((i) => i.key)).toContain("onboarding");
-    expect(await loadShellCounts(owner)).toEqual({ reviewCount: 0, partnerRequests: 0 });
+    expect(await loadShellCounts(owner)).toEqual({ reviewCount: 0, partnerRequests: 0, requestCount: 0 });
   });
 });
 

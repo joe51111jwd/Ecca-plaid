@@ -4,7 +4,8 @@ import { BUSINESS_STATUS_DETAIL } from "./copy";
 import { publicVerificationStatus, type PublicVerificationStatus } from "./state";
 
 export type HandoffRow = typeof schema.handoffs.$inferSelect;
-export type AwardPaymentMethod = "direct_to_vendor" | "qualified_digital_wallet" | "other";
+/** Awards answering a family purchase request may also be paid as a receipt-backed "reimbursement"; a handoff award never is. */
+export type AwardPaymentMethod = "direct_to_vendor" | "qualified_digital_wallet" | "reimbursement" | "other";
 
 /** What a handoff's outside surfaces may say about its linked records. */
 export interface HandoffRelated {

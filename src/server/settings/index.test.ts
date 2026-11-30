@@ -6,7 +6,10 @@ import { listAuditLogs } from "@/server/audit";
 import { useTestDb } from "../../../tests/helpers/db";
 import {
   COUNSEL_MEMO_REQUIRED_MESSAGE,
+  REQUEST_FEES_GATE_MESSAGE,
+  REQUEST_SGO_FEE_MAX_BPS,
   SETTING_DEFINITIONS,
+  VENDOR_INSTANT_PAYOUT_MAX_BPS,
   SETTING_KEYS,
   getSetting,
   getSettingDefault,
@@ -36,8 +39,9 @@ describe("platform settings", () => {
   describe("registry and defaults", () => {
     it("defines exactly the documented keys with the documented defaults", async () => {
       expect([...SETTING_KEYS].sort()).toEqual(
-        ["business.defaultSuccessFee", "credit.startDate", "fees.structure", "gifts.liveEnabled", "retention.defaults", "sgoList.source"].sort(),
+        ["business.defaultSuccessFee", "credit.startDate", "fees.structure", "gifts.liveEnabled", "requests.fees", "retention.defaults", "sgoList.source"].sort(),
       );
+      expect(await getSetting("requests.fees")).toEqual({ active: "none", sgoFeeBps: 0, vendorInstantPayoutBps: 0, counselMemoRef: null, approvedAt: null });
       expect(await getSetting("fees.structure")).toEqual({ active: "none", sgoFeeBps: 0, donorServiceFeeBps: 0, counselMemoRef: null, approvedAt: null });
       expect(await getSetting("credit.startDate")).toBe("2027-01-01");
       expect(await getSetting("gifts.liveEnabled")).toBe(false);
@@ -209,6 +213,46 @@ describe("platform settings", () => {
       expect(await getSetting("sgoList.source")).toBe("irs_published");
       const [entry] = (await listAuditLogs({ targetId: "sgoList.source" })).items;
       expect(entry.metadata).toEqual({ from: "provisional_curated", to: "irs_published" });
+    });
+  });
+
+  describe("requests.fees: no purchase-request fee before the counsel memo and its date", () => {
+    const base = { sgoFeeBps: 100, vendorInstantPayoutBps: 100 } as const;
+
+    it.each(["sgo_invoiced", "vendor_instant_payout"] as const)("refuses to activate %s without both the memo reference and its date", async (active) => {
+      const attempts = [
+        { counselMemoRef: null, approvedAt: "2026-12-15T17:00:00Z" },
+        { counselMemoRef: "  ", approvedAt: "2026-12-15T17:00:00Z" },
+        { counselMemoRef: "Memo (synthetic)", approvedAt: null },
+        { counselMemoRef: null, approvedAt: null },
+      ];
+      for (const gate of attempts) {
+        await expect(setSetting("requests.fees", { ...base, active, ...gate }, admin)).rejects.toMatchObject({ code: "validation_failed", details: { key: "requests.fees" } });
+      }
+      const err = await setSetting("requests.fees", { ...base, active, counselMemoRef: "Memo (synthetic)", approvedAt: null }, admin).catch((e: unknown) => e);
+      expect(err).toMatchObject({ details: { fields: { approvedAt: REQUEST_FEES_GATE_MESSAGE } } });
+      expect((await getSetting("requests.fees")).active).toBe("none");
+      expect(await storedRow("requests.fees")).toBeUndefined();
+    });
+
+    it("activates with the memo and date, audits the change, and caps the rates at the published ranges", async () => {
+      const approved = { active: "sgo_invoiced", sgoFeeBps: REQUEST_SGO_FEE_MAX_BPS, vendorInstantPayoutBps: VENDOR_INSTANT_PAYOUT_MAX_BPS, counselMemoRef: "Memo (synthetic)", approvedAt: "2026-12-15T17:00:00Z" } as const;
+      await setSetting("requests.fees", approved, admin);
+      expect(await getSetting("requests.fees")).toEqual(approved);
+      const [entry] = (await listAuditLogs({ targetId: "requests.fees" })).items;
+      expect(entry.action).toBe("settings.update");
+      expect(entry.metadata).toMatchObject({ to: approved });
+      expect(REQUEST_SGO_FEE_MAX_BPS).toBe(250);
+      expect(VENDOR_INSTANT_PAYOUT_MAX_BPS).toBe(125);
+      for (const bad of [{ ...approved, sgoFeeBps: 251 }, { ...approved, vendorInstantPayoutBps: 126 }, { ...approved, sgoFeeBps: -1 }, { ...approved, active: "family_fee" }]) {
+        await expect(setSetting("requests.fees", bad as never, admin)).rejects.toMatchObject({ code: "validation_failed" });
+      }
+    });
+
+    it("never honours a hand-edited active fee without the memo", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      await putRaw("requests.fees", { active: "vendor_instant_payout", sgoFeeBps: 0, vendorInstantPayoutBps: 100, counselMemoRef: null, approvedAt: null });
+      expect((await getSetting("requests.fees")).active).toBe("none");
     });
   });
 

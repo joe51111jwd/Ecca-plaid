@@ -38,6 +38,7 @@ import { emailFamily, requireDecision } from "./decide";
 import { loadVerificationRow, recordVerificationEvent, type VerificationRow } from "./internal";
 import { notifySgo } from "./notifications";
 import { HANDOFF_VERIFICATION_UPDATED_JOB } from "./handoff-sync";
+import { notifyRequestsOfProgress } from "./request-sync";
 import { DECIDED_STATUSES } from "./policy";
 import { toApiVerification } from "./serialize";
 
@@ -270,7 +271,8 @@ export async function assembleEvidenceInput(db: DbOrTx, v: VerificationRow, gene
 
 /**
  * Generates and stores the evidence pack of a decided verification, then emits `verification.decided`, emails the
- * family the outcome and, for a handoff, queues "handoff.verification_updated". Idempotent: a verification that
+ * family the outcome and, for a handoff, queues "handoff.verification_updated" (and "request.verification_updated" for
+ * each family purchase request waiting on it). Idempotent: a verification that
  * already has its evidence is left alone, and two concurrent runs keep only the first run's files.
  */
 export async function generateEvidenceJob(verificationId: string): Promise<void> {
@@ -300,6 +302,7 @@ export async function generateEvidenceJob(verificationId: string): Promise<void>
     if (updated.handoffId) {
       await enqueue(HANDOFF_VERIFICATION_UPDATED_JOB, { handoffId: updated.handoffId, verificationId: v.id }, { dedupeKey: `${HANDOFF_VERIFICATION_UPDATED_JOB}:${v.id}:${updated.decidedAt?.toISOString() ?? "decided"}` }, tx);
     }
+    await notifyRequestsOfProgress(tx, updated, "decided");
     return true;
   });
   if (!kept) {

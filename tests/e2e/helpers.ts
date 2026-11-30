@@ -291,3 +291,190 @@ export async function createTestKey(page: Page, name: string): Promise<string> {
   expect(key).toMatch(/^ecca_test_/);
   return key;
 }
+
+/* ------------------------------------------------------------------------------------------ purchase requests */
+
+/** Turns on "Accept purchase requests from families" on /sgo/settings (an owner or admin, signed in on `page`). */
+export async function sgoAcceptsRequests(page: Page): Promise<void> {
+  await page.goto("/sgo/settings");
+  const card = page.locator("form").filter({ has: page.getByRole("button", { name: "Save request settings" }) });
+  await card.getByRole("switch", { name: /Accept purchase requests from families/ }).check();
+  await card.getByLabel("Note families see(optional)").fill("SYNTHETIC: e2e fund, takes tutoring and school costs.");
+  await card.getByRole("button", { name: "Save request settings" }).click();
+  await expect(card.getByRole("status")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("switch", { name: /Accept purchase requests from families/ })).toBeChecked();
+}
+
+export interface VendorPlan {
+  name: string;
+  /** The "Kind of provider" option, as shown. */
+  kind: "School" | "Tutoring" | "Special needs services" | "Store" | "Program or camp" | "Something else";
+  website?: string;
+  email?: string;
+}
+
+export interface RequestPlan {
+  vendor: VendorPlan;
+  /** Dollars, as typed. */
+  amount: string;
+  description: string;
+  /** The "Kind of expense" option, as shown. */
+  category: string;
+  reference: string;
+  sgoName: string;
+  /** A SYNTHETIC invoice file on disk. */
+  invoice: string;
+}
+
+/** The deep link a school or tutor's page could carry: /apply prefilled with the provider's details. */
+export function applyDeepLink(plan: RequestPlan): string {
+  const q = new URLSearchParams({ vendor: plan.vendor.name, amount: plan.amount, ref: plan.reference });
+  if (plan.vendor.website) q.set("url", plan.vendor.website);
+  return `/apply?${q.toString()}`;
+}
+
+/**
+ * The family's income check that a request opened, through the normal intake (/family/verifications/{id}/…), with the
+ * SYNTHETIC W-2 and the no-other-income statement. Ends decided (eligible) after the job queue drains.
+ */
+export async function familyFinishesIncomeCheck(page: Page, family: SyntheticFamily): Promise<void> {
+  await expect(page.getByRole("heading", { level: 1, name: "Your permission" })).toBeVisible();
+  await page.getByRole("checkbox", { name: /I am the adult in charge of this household/ }).check();
+  await page.getByRole("button", { name: "Give permission and continue" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "First, tell us about you" })).toBeVisible();
+  await page.getByLabel("First name").fill(family.firstName);
+  await page.getByLabel("Last name").fill(family.lastName);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Who lives with your student?" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "2 people live in your home." })).toBeVisible();
+  await page.getByRole("link", { name: "Everyone is listed" }).click();
+  await page.getByRole("radio", { name: "No, only in my home" }).check();
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "How do you want to show your income?" })).toBeVisible();
+  await page.getByRole("radio", { name: /^Upload documents/ }).check();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Upload your documents" })).toBeVisible();
+  await familyUploads(page, "W-2 form", W2_PDF);
+  await familySignsNoOtherIncome(page);
+  await familySubmits(page);
+  await drainJobs(page.request);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "You meet the income requirement" })).toBeVisible();
+}
+
+/**
+ * A family that has never used Passport applies at a provider that has never heard of it: opens the deep link, signs
+ * in, adds the student, names the provider, describes the expense, adds the home address, picks the organization,
+ * uploads the SYNTHETIC invoice, verifies its income (or reuses a result it already has with that organization) and
+ * sends the request. Returns the request id; ends on the family's request page.
+ */
+export async function familyAppliesAtVendor(page: Page, family: SyntheticFamily, plan: RequestPlan): Promise<string> {
+  await page.goto(applyDeepLink(plan));
+  await expect(page.getByRole("heading", { level: 1, name: "Apply for scholarship funding at any school, tutor or program" })).toBeVisible();
+  const prefill = page.getByRole("region", { name: "From the link you opened" });
+  await expect(prefill.getByText(plan.vendor.name)).toBeVisible();
+  const start = page.getByRole("link", { name: /^Start/ });
+  const next = new URL((await start.getAttribute("href"))!, "http://localhost").searchParams.get("next");
+  if (next) await signIn(page, family.email, next);
+  else await start.click();
+
+  // Step 1: the student (added on the spot by a new family), then the provider, prefilled from the link.
+  await expect(page.getByRole("heading", { level: 1, name: "Who is this for, and where?" })).toBeVisible();
+  const studentName = `${family.studentFirstName} ${family.lastName}`;
+  if (!(await page.getByRole("radio", { name: studentName }).isVisible())) {
+    await page.getByLabel("First name").fill(family.studentFirstName);
+    await page.getByLabel("Last name").fill(family.lastName);
+    await page.getByRole("button", { name: "Add student" }).click();
+  }
+  await page.getByRole("radio", { name: studentName }).check();
+  await page.getByRole("radio", { name: /^Add it/ }).check();
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(plan.vendor.name);
+  await page.getByLabel("Kind of provider").selectOption({ label: plan.vendor.kind });
+  if (plan.vendor.email) await page.getByLabel("Billing or contact email(optional)").fill(plan.vendor.email);
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  // Step 2: the expense (the amount and reference came with the link).
+  await expect(page.getByRole("heading", { level: 1, name: "What is it for?" })).toBeVisible();
+  await expect(page.getByLabel("Amount")).toHaveValue(plan.amount);
+  await expect(page.getByLabel("Invoice or quote number(optional)")).toHaveValue(plan.reference);
+  await page.getByLabel("What it is").fill(plan.description);
+  await page.getByRole("radio", { name: plan.category, exact: true }).check();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  // Step 3: the home address (organizations take requests by State), then the organization.
+  const addressFirst = page.getByRole("heading", { level: 1, name: "Add your home address first" });
+  const choose = page.getByRole("heading", { level: 1, name: "Choose the organization" });
+  await expect(addressFirst.or(choose)).toBeVisible();
+  if (await addressFirst.isVisible()) {
+    await page.getByLabel("Street address").fill(family.address.line1);
+    await page.getByLabel("City").fill(family.address.city);
+    await page.getByLabel("ZIP code").fill(family.address.zip);
+    await page.getByRole("button", { name: "Save address" }).click();
+  }
+  await expect(choose).toBeVisible();
+  await page.getByRole("radio", { name: new RegExp(`^${escapeRegExp(plan.sgoName)}`) }).check();
+  await page.getByRole("button", { name: "Save and continue" }).click();
+
+  // Step 4: the invoice.
+  await expect(page.getByRole("heading", { level: 1, name: "Add the invoice or quote" })).toBeVisible();
+  const requestId = /\/apply\/(req_[A-Za-z0-9_-]+)\//.exec(page.url())?.[1] ?? "";
+  expect(requestId).toMatch(/^req_/);
+  await page.getByRole("radio", { name: "Invoice", exact: true }).check();
+  await page.getByLabel("Choose files").setInputFiles(plan.invoice);
+  const filename = plan.invoice.split("/").pop()!;
+  await expect(page.getByRole("region", { name: "Your files" }).getByRole("button", { name: `Remove ${filename}` })).toBeVisible();
+  await page.getByRole("link", { name: "Continue" }).click();
+
+  // Step 5: income, once.
+  await expect(page.getByRole("heading", { level: 1, name: "Check your income once" })).toBeVisible();
+  const startCheck = page.getByRole("button", { name: "Start the income check" });
+  const useExisting = page.getByRole("button", { name: "Use my income check" });
+  await expect(startCheck.or(useExisting)).toBeVisible();
+  if (await useExisting.isVisible()) {
+    await expect(page.getByText(`You already checked your income with ${plan.sgoName}.`, { exact: false })).toBeVisible();
+    await useExisting.click();
+  }
+  if (await startCheck.isVisible()) {
+    await startCheck.click();
+    const href = await page.getByRole("link", { name: "Continue the income check" }).getAttribute("href");
+    await page.goto(href!);
+    await familyFinishesIncomeCheck(page, family);
+    await page.goto(`/apply/${requestId}/send`);
+  } else {
+    await expect(page.getByText(`Your income check with ${plan.sgoName} is done and can be used.`)).toBeVisible();
+    await page.getByRole("link", { name: "Continue", exact: true }).click();
+  }
+
+  // Step 6: the statement, then send.
+  await expect(page.getByRole("heading", { level: 1, name: "Check and send" })).toBeVisible();
+  await expect(page.getByText("Sending a request does not promise a scholarship. You never pay a fee.")).toBeVisible();
+  await page.getByRole("checkbox", { name: /I have read these statements and they are true/ }).check();
+  await page.getByRole("button", { name: "Send the request" }).click();
+  await page.waitForURL(new RegExp(`/family/requests/${requestId}`));
+  await expect(page.getByRole("status").filter({ hasText: `Sent to ${plan.sgoName}.` })).toBeVisible();
+  await drainJobs(page.request);
+  return requestId;
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** The vendor's payment page, read from the newest payment-link email in the development outbox. */
+export async function payLinkFromOutbox(request: APIRequestContext, to: string): Promise<string> {
+  const mail = await latestEmail(request, to, "vendor_pay_link");
+  const link = mail.links.find((l) => /\/pay\/[A-Za-z0-9_-]{32,}$/.test(l));
+  expect(link, "the payment email carries the vendor's link").toBeTruthy();
+  return new URL(link!).pathname;
+}
+
+/** An owner or admin adds a person to the organization on /sgo/settings/team. */
+export async function addTeamMember(page: Page, email: string, role: "Admin" | "Reviewer" | "Viewer"): Promise<void> {
+  await page.goto("/sgo/settings/team");
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Add", exact: true }) });
+  await form.getByLabel("Email address").fill(email);
+  await form.getByLabel("Role").selectOption({ label: role });
+  await form.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("table", { name: "Team members" })).toContainText(email);
+}

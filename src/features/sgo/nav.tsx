@@ -1,4 +1,4 @@
-import { Code2, Eye, FileCheck, HandCoins, Handshake, Inbox, Landmark, LayoutDashboard, Settings, UsersRound } from "lucide-react";
+import { Code2, Eye, FileCheck, HandCoins, Handshake, Inbox, Landmark, LayoutDashboard, ReceiptText, Settings, Store, UsersRound, WalletCards } from "lucide-react";
 import type { DashboardNavSection } from "@/components/layout";
 
 /** Every page of the SGO dashboard, so links are written once. */
@@ -16,16 +16,30 @@ export const SGO_PATHS = {
   team: "/sgo/settings/team",
   partners: "/sgo/settings/partners",
   signup: "/sgo/signup",
+  requests: "/sgo/requests",
+  requestPayments: "/sgo/requests/payments",
+  vendors: "/sgo/vendors",
 } as const;
 
-/** The sidebar. `reviewCount` is the number of open review tasks in the mode on screen. */
-export function sgoNav(counts: { reviewCount: number; partnerRequests: number }): DashboardNavSection[] {
+/**
+ * The sidebar. `reviewCount` is the number of open review tasks and `requestCount` the purchase requests waiting for a
+ * decision, both in the mode on screen.
+ */
+export function sgoNav(counts: { reviewCount: number; partnerRequests: number; requestCount?: number }): DashboardNavSection[] {
   return [
     {
       items: [
         { href: SGO_PATHS.home, label: "Home", icon: <LayoutDashboard />, match: "exact" },
         { href: SGO_PATHS.verifications, label: "Verifications", icon: <Inbox /> },
         { href: SGO_PATHS.review, label: "Review queue", icon: <Eye />, count: counts.reviewCount },
+      ],
+    },
+    {
+      title: "Purchase requests",
+      items: [
+        { href: SGO_PATHS.requests, label: "Requests", icon: <ReceiptText />, count: counts.requestCount ?? 0 },
+        { href: SGO_PATHS.requestPayments, label: "Payments", icon: <WalletCards /> },
+        { href: SGO_PATHS.vendors, label: "Vendors", icon: <Store /> },
       ],
     },
     {

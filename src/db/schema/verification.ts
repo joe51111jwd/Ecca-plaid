@@ -52,7 +52,7 @@ export const householdMembers = pgTable(
   (t) => [index("household_members_household_idx").on(t.householdId)],
 );
 
-export type ConsentKind = "verification_share" | "electronic_delivery" | "rail_connect" | "passport_reuse" | "donor_e_delivery";
+export type ConsentKind = "verification_share" | "electronic_delivery" | "rail_connect" | "passport_reuse" | "donor_e_delivery" | "purchase_request_statement";
 
 /** Immutable record that a person agreed to a specific version of specific words at a specific time. */
 export const consents = pgTable(
@@ -156,7 +156,7 @@ export const verifications = pgTable(
     studentLastName: text("student_last_name"),
     metadata: jsonb("metadata").$type<Record<string, string>>().notNull().default({}),
     returnUrl: text("return_url"),
-    createdByType: text("created_by_type").$type<"api_key" | "user" | "handoff" | "passport">().notNull().default("user"),
+    createdByType: text("created_by_type").$type<"api_key" | "user" | "handoff" | "passport" | "request">().notNull().default("user"),
     createdById: text("created_by_id"),
 
     /* Family access */
@@ -445,15 +445,17 @@ export const awards = pgTable(
     orgId: text("org_id").notNull().references(() => organizations.id), // the SGO
     verificationId: text("verification_id").notNull().references(() => verifications.id),
     handoffId: text("handoff_id"),
+    /** The family's purchase request this award answers (src/server/requests), when it came from one. */
+    requestId: text("request_id"),
     studentMemberId: text("student_member_id").references(() => householdMembers.id),
     amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
     status: text("status").$type<AwardStatus>().notNull().default("offered"),
     /** How the SGO intends to pay the qualified expense. */
-    paymentMethod: text("payment_method").$type<"direct_to_vendor" | "qualified_digital_wallet" | "other">().notNull().default("direct_to_vendor"),
+    paymentMethod: text("payment_method").$type<"direct_to_vendor" | "qualified_digital_wallet" | "reimbursement" | "other">().notNull().default("direct_to_vendor"),
     notes: text("notes"),
     decidedBy: text("decided_by").references(() => users.id),
     decidedAt: ts("decided_at").notNull().defaultNow(),
     createdAt: createdAt(),
   },
-  (t) => [index("awards_org_idx").on(t.orgId), index("awards_verification_idx").on(t.verificationId), index("awards_handoff_idx").on(t.handoffId)],
+  (t) => [index("awards_org_idx").on(t.orgId), index("awards_verification_idx").on(t.verificationId), index("awards_handoff_idx").on(t.handoffId), index("awards_request_idx").on(t.requestId)],
 );

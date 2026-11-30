@@ -159,6 +159,12 @@ describe("consents", () => {
       expect(await codeOf(grantConsent({ kind: "electronic_delivery", userId: "usr_missing", locale: "en" }))).toBe("forbidden");
     });
 
+    it("never records a vendor's payment statements as a person's consent", async () => {
+      for (const kind of ["vendor_payment_terms", "vendor_instant_payout"] as const) {
+        expect(await codeOf(grantConsent({ kind, userId: stranger.id, locale: "en", vars: {} }))).toBe("validation_failed");
+      }
+    });
+
     it("passport reuse takes the dates from the earlier result and needs it to be still valid", async () => {
       const source = await makeVerification(sgo.id, householdId, { status: "eligible", decidedAt: new Date("2026-10-01T18:00:00Z"), expiresAt: new Date("2027-09-30T05:00:00Z") });
       const secondSgo = await makeSgo("Second Synthetic Fund");

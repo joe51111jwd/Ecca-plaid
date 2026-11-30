@@ -22,10 +22,13 @@ import {
   handoffSchema,
   listDeliveriesQuery,
   listDonationsQuery,
+  listRequestsQuery,
   listEventsQuery,
   listHandoffsQuery,
   listVerificationsQuery,
   meSchema,
+  purchaseRequestListSchema,
+  purchaseRequestSchema,
   rotateSecretBody,
   updateWebhookEndpointBody,
   verificationCreatedSchema,
@@ -47,7 +50,7 @@ export interface OperationDefinition {
   method: HttpMethod;
   /** OpenAPI path under /api/v1, with `{id}` parameters. */
   path: string;
-  tag: "Verifications" | "Donations" | "Handoffs" | "Events" | "Webhook endpoints" | "Account" | "Meta";
+  tag: "Verifications" | "Purchase requests" | "Donations" | "Handoffs" | "Events" | "Webhook endpoints" | "Account" | "Meta";
   summary: string;
   description?: string;
   /** Organization types whose keys may call it. Empty for the public OpenAPI document. */
@@ -147,6 +150,29 @@ export const OPERATIONS = {
     orgTypes: SGO,
     status: 200,
     response: { kind: "file", contentType: "application/json", description: "The signed evidence record." },
+  },
+
+  /* -------------------------------------------------------------------------------- purchase requests */
+  listRequests: {
+    method: "GET",
+    path: "/requests",
+    tag: "Purchase requests",
+    summary: "List purchase requests",
+    description: "Purchase requests families sent to your organization, in the key's mode, newest sent first. Drafts are never listed. A request is not an award: your organization decides in the dashboard.",
+    orgTypes: SGO,
+    query: listRequestsQuery,
+    status: 200,
+    response: json(purchaseRequestListSchema),
+  },
+  getRequest: {
+    method: "GET",
+    path: "/requests/{id}",
+    tag: "Purchase requests",
+    summary: "Retrieve a purchase request",
+    description: "One purchase request. Every read is audited.",
+    orgTypes: SGO,
+    status: 200,
+    response: json(purchaseRequestSchema),
   },
 
   /* ---------------------------------------------------------------------------------------- donations */

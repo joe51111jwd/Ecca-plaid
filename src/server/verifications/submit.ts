@@ -13,6 +13,7 @@ import { householdCan } from "@/server/households";
 import { enqueue } from "@/server/jobs";
 import { buildFamilyView, type FamilyVerificationView } from "./family";
 import { notifyHandoffOfProgress } from "./handoff-sync";
+import { notifyRequestsOfProgress } from "./request-sync";
 import { assertFamilyEditable, familyAuditActor, recordVerificationEvent, requireFamilyAccess, type FamilyActor } from "./internal";
 import { toApiVerification } from "./serialize";
 
@@ -69,6 +70,7 @@ export async function submit(verificationId: string, actor: FamilyActor, dbOrTx?
     await audit({ actor: familyAuditActor(actor), orgId: v.orgId, action: "verification.submit", target: { type: "verification", id: v.id }, metadata: { applicationDate }, request: actor.request }, tx);
     await enqueue(VERIFICATION_DECIDE_JOB, { verificationId: v.id }, { dedupeKey: decideDedupeKey(v.id) }, tx);
     await notifyHandoffOfProgress(tx, updated);
+    await notifyRequestsOfProgress(tx, updated, "progress");
     return buildFamilyView(tx, updated);
   });
 }

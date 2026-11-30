@@ -17,10 +17,16 @@ import { invalid } from "@/lib/errors";
  * organization called "{shareUntil}", say) is inserted literally and never expanded.
  */
 
-export type ConsentCopyKind = "verification_share" | "rail_connect" | "passport_reuse" | "electronic_delivery";
+export type ConsentCopyKind = "verification_share" | "rail_connect" | "passport_reuse" | "electronic_delivery" | "purchase_request_statement" | "vendor_payment_terms" | "vendor_instant_payout";
 export type ConsentLocale = "en" | "es";
 
-export const CONSENT_COPY_KINDS: readonly ConsentCopyKind[] = ["verification_share", "rail_connect", "passport_reuse", "electronic_delivery"];
+export const CONSENT_COPY_KINDS: readonly ConsentCopyKind[] = ["verification_share", "rail_connect", "passport_reuse", "electronic_delivery", "purchase_request_statement", "vendor_payment_terms", "vendor_instant_payout"];
+
+/**
+ * Statements made by a vendor through a payment link (src/server/disbursements). The vendor has no account, so these
+ * are recorded with their exact words by that service, never through grantConsent.
+ */
+export const VENDOR_STATEMENT_KINDS: readonly ConsentCopyKind[] = ["vendor_payment_terms", "vendor_instant_payout"];
 export const CONSENT_LOCALES: readonly ConsentLocale[] = ["en", "es"];
 
 /** A structured value of the scope template: a literal code, a list of codes, or a "{placeholder}". */
@@ -48,6 +54,12 @@ export interface ConsentVarsByKind {
   rail_connect: { organizationName: string; providerName: string; incomeYear: number };
   passport_reuse: { organizationName: string; decidedDate: string; resultValidUntil: string; shareUntil: string };
   electronic_delivery: { email: string };
+  /** The family's signed statement when it sends a purchase request (src/server/requests). Amount is pre-formatted ("$1,250.00"). */
+  purchase_request_statement: { organizationName: string; studentName: string; vendorName: string; amountUsd: string; requestId: string };
+  /** A vendor's statements when it accepts a payment through its link. `reference` is the vendor's invoice number, or the request number. */
+  vendor_payment_terms: { organizationName: string; vendorName: string; studentName: string; amountUsd: string; reference: string };
+  /** A vendor's choice of the instant payout, with the fee shown as a dollar figure. Amounts are pre-formatted. */
+  vendor_instant_payout: { organizationName: string; amountUsd: string; feeUsd: string; payoutUsd: string };
 }
 
 type VarType = "text" | "date" | "int" | "email";
@@ -58,6 +70,9 @@ export const CONSENT_VAR_TYPES: { readonly [K in ConsentCopyKind]: Readonly<Reco
   rail_connect: { organizationName: "text", providerName: "text", incomeYear: "int" },
   passport_reuse: { organizationName: "text", decidedDate: "date", resultValidUntil: "date", shareUntil: "date" },
   electronic_delivery: { email: "email" },
+  purchase_request_statement: { organizationName: "text", studentName: "text", vendorName: "text", amountUsd: "text", requestId: "text" },
+  vendor_payment_terms: { organizationName: "text", vendorName: "text", studentName: "text", amountUsd: "text", reference: "text" },
+  vendor_instant_payout: { organizationName: "text", amountUsd: "text", feeUsd: "text", payoutUsd: "text" },
 };
 
 /* ------------------------------------------------------------------------------------ scope templates */
@@ -109,6 +124,43 @@ const SCOPE = {
     channels: ["email", "account_page"],
     email: "{email}",
     withdraw: "account_page",
+  },
+  purchase_request_statement: {
+    purpose: "purchase_request_statement",
+    recipient: "{organizationName}",
+    request: "{requestId}",
+    vendor: "{vendorName}",
+    amount: "{amountUsd}",
+    statements: [
+      "expense_for_this_student_matches_document",
+      "vendor_not_related_to_student_or_family",
+      "no_other_source_pays_more_than_cost",
+      "excess_returns_to_organization",
+      "approval_is_organization_decision_nothing_promised",
+      "organization_may_tell_vendor_student_name_and_reference",
+      "cross_organization_duplicate_check_shares_status_and_amount_only",
+    ],
+    familyFee: "none",
+  },
+  vendor_payment_terms: {
+    purpose: "vendor_payment_terms",
+    recipient: "{organizationName}",
+    vendor: "{vendorName}",
+    amount: "{amountUsd}",
+    reference: "{reference}",
+    statements: ["vendor_not_related_to_student_or_family", "amount_is_student_cost_no_markup", "returns_excess_or_erroneous_payment_to_organization"],
+    standardPayoutFee: "none",
+    familyFee: "none",
+  },
+  vendor_instant_payout: {
+    purpose: "vendor_instant_payout_fee",
+    payer: "vendor",
+    amount: "{amountUsd}",
+    fee: "{feeUsd}",
+    payout: "{payoutUsd}",
+    optional: "yes",
+    alternative: "standard_payout_free",
+    familyFee: "none",
   },
 } as const satisfies Record<ConsentCopyKind, Record<string, ScopeTemplateValue>>;
 
@@ -224,6 +276,89 @@ const ELECTRONIC_DELIVERY_V1: Record<ConsentLocale, Omit<ConsentCopyEntry, "kind
   },
 };
 
+const PURCHASE_REQUEST_STATEMENT_V1: Record<ConsentLocale, Omit<ConsentCopyEntry, "kind" | "version" | "locale" | "scope">> = {
+  en: {
+    title: "Your statement to {organizationName} about this request",
+    paragraphs: [
+      "You are asking {organizationName} to consider paying {amountUsd} to {vendorName} for {studentName}. Request number: {requestId}.",
+      "By sending this request, you say that each of these statements is true:",
+      "1. This expense is for {studentName}, and it matches the invoice, quote or receipt you attached.",
+      "2. {vendorName} is not related, directly or indirectly, to {studentName} or to your family.",
+      "3. Together with this request, what other people or organizations have paid or will pay for this expense does not add up to more than its cost.",
+      "4. If {organizationName} pays more than the student's actual cost, the extra amount goes back to {organizationName}.",
+      "5. Whether to approve this request is {organizationName}'s decision. Sending it does not promise a scholarship or a payment.",
+      "6. {organizationName} may tell {vendorName} the name {studentName} and the invoice or reference number on your document, so that {vendorName} can apply a payment to the right account.",
+      "7. We check whether the same expense was also requested from another organization that uses our service. If it was, we tell {organizationName} only that such a request exists, its status and its amount. We do not tell {organizationName} which organization it was.",
+      "We never charge you a fee for a request. The federal rules on which expenses qualify and how they are paid are proposed rules. They are not final.",
+    ],
+    checkboxLabel: "I have read these statements and they are true. I want to send this request to {organizationName}.",
+  },
+  es: {
+    title: "Su declaración a {organizationName} sobre esta solicitud",
+    paragraphs: [
+      "Usted le pide a {organizationName} que considere pagar {amountUsd} a {vendorName} para {studentName}. Número de solicitud: {requestId}.",
+      "Al enviar esta solicitud, usted declara que cada una de estas afirmaciones es verdadera:",
+      "1. Este gasto es para {studentName} y coincide con la factura, el presupuesto o el recibo que usted adjuntó.",
+      "2. {vendorName} no tiene relación, directa ni indirecta, con {studentName} ni con su familia.",
+      "3. Junto con esta solicitud, lo que otras personas u organizaciones han pagado o pagarán por este gasto no suma más de lo que cuesta.",
+      "4. Si {organizationName} paga más del costo real del estudiante, la cantidad de más se le devuelve a {organizationName}.",
+      "5. Aprobar o no esta solicitud es una decisión de {organizationName}. Enviarla no promete una beca ni un pago.",
+      "6. {organizationName} puede decirle a {vendorName} el nombre {studentName} y el número de factura o de referencia de su documento, para que {vendorName} pueda aplicar un pago a la cuenta correcta.",
+      "7. Revisamos si el mismo gasto también se le pidió a otra organización que usa nuestro servicio. Si fue así, solo le decimos a {organizationName} que esa solicitud existe, su estado y su monto. No le decimos a {organizationName} qué organización fue.",
+      "Nunca le cobramos a usted una tarifa por una solicitud. Las reglas federales sobre qué gastos califican y cómo se pagan son reglas propuestas. No son definitivas.",
+    ],
+    checkboxLabel: "Leí estas declaraciones y son verdaderas. Quiero enviar esta solicitud a {organizationName}.",
+  },
+};
+
+const VENDOR_PAYMENT_TERMS_V1: Record<ConsentLocale, Omit<ConsentCopyEntry, "kind" | "version" | "locale" | "scope">> = {
+  en: {
+    title: "Your statements to {organizationName} before it pays {vendorName}",
+    paragraphs: [
+      "{organizationName} is a scholarship organization. It approved a payment of {amountUsd} to {vendorName} for an expense of {studentName}, reference {reference}.",
+      "To receive this payment, you make these statements for {vendorName}:",
+      "1. {vendorName} is not related, directly or indirectly, to {studentName} or to the student's family.",
+      "2. {amountUsd} is not more than {vendorName}'s actual price for {studentName} for this expense. Nothing was added for this payment.",
+      "3. {vendorName} will return to {organizationName} any amount it receives that is more than the student's cost, or that {organizationName} paid in error.",
+      "The standard payout costs you nothing. You do not need an account. The federal rules on how scholarship payments are made are proposed rules. They are not final.",
+    ],
+    checkboxLabel: "I am allowed to act for {vendorName}, and these statements are true.",
+  },
+  es: {
+    title: "Sus declaraciones a {organizationName} antes de que le pague a {vendorName}",
+    paragraphs: [
+      "{organizationName} es una organización de becas. Aprobó un pago de {amountUsd} a {vendorName} por un gasto de {studentName}, referencia {reference}.",
+      "Para recibir este pago, usted hace estas declaraciones en nombre de {vendorName}:",
+      "1. {vendorName} no tiene relación, directa ni indirecta, con {studentName} ni con la familia del estudiante.",
+      "2. {amountUsd} no es más que el precio real de {vendorName} para {studentName} por este gasto. No se agregó nada por este pago.",
+      "3. {vendorName} le devolverá a {organizationName} cualquier cantidad que reciba que sea más que el costo del estudiante, o que {organizationName} haya pagado por error.",
+      "El pago estándar no le cuesta nada. No necesita una cuenta. Las reglas federales sobre cómo se hacen los pagos de becas son reglas propuestas. No son definitivas.",
+    ],
+    checkboxLabel: "Tengo permiso para actuar en nombre de {vendorName} y estas declaraciones son verdaderas.",
+  },
+};
+
+const VENDOR_INSTANT_PAYOUT_V1: Record<ConsentLocale, Omit<ConsentCopyEntry, "kind" | "version" | "locale" | "scope">> = {
+  en: {
+    title: "Instant payout for a fee of {feeUsd}",
+    paragraphs: [
+      "The standard payout is free. You may choose an instant payout instead.",
+      "With the instant payout, a fee of {feeUsd} is taken from this payment, so you receive {payoutUsd} of the {amountUsd} that {organizationName} pays.",
+      "You pay this fee only because you choose it. It is never charged to the student's family.",
+    ],
+    checkboxLabel: "I choose the instant payout and agree to the fee of {feeUsd}.",
+  },
+  es: {
+    title: "Pago inmediato por una tarifa de {feeUsd}",
+    paragraphs: [
+      "El pago estándar es gratis. En su lugar, puede elegir un pago inmediato.",
+      "Con el pago inmediato, se descuenta una tarifa de {feeUsd} de este pago, así que usted recibe {payoutUsd} de los {amountUsd} que paga {organizationName}.",
+      "Usted paga esta tarifa solo porque la elige. Nunca se le cobra a la familia del estudiante.",
+    ],
+    checkboxLabel: "Elijo el pago inmediato y acepto la tarifa de {feeUsd}.",
+  },
+};
+
 function entries(kind: ConsentCopyKind, version: string, text: Record<ConsentLocale, Omit<ConsentCopyEntry, "kind" | "version" | "locale" | "scope">>): ConsentCopyEntry[] {
   return CONSENT_LOCALES.map((locale) => deepFreeze({ kind, version, locale, scope: SCOPE[kind], ...text[locale] }));
 }
@@ -242,6 +377,9 @@ export const CONSENT_COPY: readonly ConsentCopyEntry[] = Object.freeze([
   ...entries("rail_connect", "rail_connect.v1", RAIL_CONNECT_V1),
   ...entries("passport_reuse", "passport_reuse.v1", PASSPORT_REUSE_V1),
   ...entries("electronic_delivery", "electronic_delivery.v1", ELECTRONIC_DELIVERY_V1),
+  ...entries("purchase_request_statement", "purchase_request_statement.v1", PURCHASE_REQUEST_STATEMENT_V1),
+  ...entries("vendor_payment_terms", "vendor_payment_terms.v1", VENDOR_PAYMENT_TERMS_V1),
+  ...entries("vendor_instant_payout", "vendor_instant_payout.v1", VENDOR_INSTANT_PAYOUT_V1),
 ]);
 
 /** The version shown for new grants. */
@@ -250,6 +388,9 @@ export const CURRENT_CONSENT_VERSION: Readonly<Record<ConsentCopyKind, string>> 
   rail_connect: "rail_connect.v1",
   passport_reuse: "passport_reuse.v1",
   electronic_delivery: "electronic_delivery.v1",
+  purchase_request_statement: "purchase_request_statement.v1",
+  vendor_payment_terms: "vendor_payment_terms.v1",
+  vendor_instant_payout: "vendor_instant_payout.v1",
 });
 
 export function isConsentCopyKind(value: unknown): value is ConsentCopyKind {

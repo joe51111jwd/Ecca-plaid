@@ -424,12 +424,19 @@ export const feeLedger = pgTable(
     id: pk(),
     /** Who owes the fee: an SGO (donor-side, sgo_invoiced), a donor checkout (donor_service_fee) or a business (success fee). */
     payerOrgId: text("payer_org_id").references(() => organizations.id),
-    kind: text("kind").$type<"sgo_platform_fee" | "donor_service_fee" | "business_success_fee">().notNull(),
+    /**
+     * request_sgo_fee: setting "requests.fees" sgo_invoiced, owed by the SGO from administrative funds on a settled
+     * purchase-request payment (never from the award). vendor_instant_payout_fee: a vendor chose the instant payout
+     * and was shown the fee first (payerOrgId is the vendor's business when it has one, else null).
+     */
+    kind: text("kind").$type<"sgo_platform_fee" | "donor_service_fee" | "business_success_fee" | "request_sgo_fee" | "vendor_instant_payout_fee">().notNull(),
     mode: text("mode").$type<Mode>().notNull().default("test"),
     amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
     status: text("status").$type<"accrued" | "invoiced" | "paid" | "waived" | "void">().notNull().default("accrued"),
     donationId: text("donation_id"),
     handoffId: text("handoff_id"),
+    /** Purchase-request payment rows (src/server/disbursements). */
+    disbursementId: text("disbursement_id"),
     invoiceId: text("invoice_id"),
     description: text("description"),
     /** Donor-side rows: the payment the gift was charged in, the fee structure and rate applied, and the gift the rate was applied to. */
@@ -447,5 +454,7 @@ export const feeLedger = pgTable(
     index("fee_ledger_handoff_idx").on(t.handoffId),
     // One accrual per donation and fee kind: a retried job can never charge a fee twice. (Rows without a donation are not constrained.)
     uniqueIndex("fee_ledger_donation_kind_uq").on(t.donationId, t.kind),
+    // One accrual per payment and fee kind, for the same reason.
+    uniqueIndex("fee_ledger_disbursement_kind_uq").on(t.disbursementId, t.kind),
   ],
 );

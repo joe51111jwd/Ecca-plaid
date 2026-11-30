@@ -28,6 +28,10 @@ const GROUPS: DocsNavGroup[] = [
     ],
   },
   {
+    title: "Purchase requests",
+    items: [{ href: "/docs/requests", label: "Requests and request.* events" }],
+  },
+  {
     title: "Camps & schools",
     items: [{ href: "/docs/handoffs", label: "Point-of-booking handoff" }],
   },

@@ -6,7 +6,10 @@
  *   npx tsx scripts/record-demo.ts --base-url http://localhost:3217 --data-dir .data-demo
  *
  * Options: --out <dir> (default docs/demo), --chapters 0,1,3 (record a subset; the mp4 is then a partial cut),
- * --keep (keep the raw recordings in the work directory), --ffmpeg <path> (default /usr/bin/ffmpeg, else on PATH).
+ * --keep (keep the raw recordings in the work directory), --ffmpeg <path> (default /usr/bin/ffmpeg, else on PATH),
+ * --export <chapter>=<file.mp4> (also write that chapter alone, title card included; repeatable), e.g.
+ * --export 6=docs/demo/any-vendor.mp4. A chapter can move between a phone and a desktop (Recorder.device); its parts
+ * are padded to 1280x720 and joined.
  *
  * An explainer, not a trailer: full-screen title cards between chapters, and a caption bar on every app screen saying
  * what is happening and why the rule behind it exists. Each caption stays up for about 60 ms per character (at least
@@ -14,7 +17,7 @@
  * phone viewport, padded to 1280x720), ffmpeg normalizes and joins them (H.264, yuv420p, +faststart).
  *
  * The app must be the SEEDED demo (scripts/seed.ts). The script changes demo data as it goes (it confirms a letter,
- * resolves a review, makes a sandbox gift, offers an award), so re-seed a fresh data directory before re-recording.
+ * resolves a review, makes a sandbox gift, offers an award, sends and pays a purchase request), so re-seed a fresh data directory before re-recording.
  * Everything shown is synthetic.
  */
 import { execFileSync } from "node:child_process";
@@ -23,7 +26,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { DEMO_LOGINS, DEMO_SGOS, HANDOFF_BOOKING_REF, readDemoCredentials, startDemoWebhookListener, type DemoCredentials } from "./seed";
+import { DEMO_LOGINS, DEMO_SGOS, HANDOFF_BOOKING_REF, readDemoCredentials, startDemoWebhookListener, syntheticInvoicePdf, type DemoCredentials } from "./seed";
 
 /* ------------------------------------------------------------------------------------------------ settings */
 
@@ -153,20 +156,32 @@ export function cardHtml(kicker: string, title: string, lines: readonly string[]
 
 /* ------------------------------------------------------------------------------------------------ recorder */
 
+type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
+
 export class Recorder {
   readonly entries: TimelineEntry[] = [];
   page!: Page;
   context!: BrowserContext;
-  private t0 = 0;
+  /** Raw recordings of this chapter, in order (one per device the chapter used). */
+  private readonly videos: string[] = [];
+  /** Signed-in state kept per device while the chapter is on the other one. */
+  private readonly saved = new Map<boolean, StorageState>();
+  private browser!: Browser;
+  private videoDir = "";
+  /** Recorded time of the parts already closed, so timeline marks stay continuous across devices. */
+  private offsetMs = 0;
+  private partStart = 0;
   private current = "";
 
   constructor(
     readonly chapter: number,
-    readonly phone: boolean,
+    public phone: boolean,
     readonly base: string,
   ) {}
 
-  async open(browser: Browser, videoDir: string, storageState?: Awaited<ReturnType<BrowserContext["storageState"]>>): Promise<void> {
+  async open(browser: Browser, videoDir: string, storageState?: StorageState): Promise<void> {
+    this.browser = browser;
+    this.videoDir = videoDir;
     const size = this.phone ? PHONE : DESKTOP;
     this.context = await browser.newContext({
       viewport: size,
@@ -176,14 +191,35 @@ export class Recorder {
       ...(storageState ? { storageState } : {}),
     });
     this.page = await this.context.newPage();
-    this.t0 = Date.now();
+    this.partStart = Date.now();
     this.page.on("domcontentloaded", () => {
       void this.page.evaluate(applyOverlay, { id: CAPTION_ID, text: this.current, phone: this.phone }).catch(() => undefined);
     });
   }
 
+  /**
+   * Moves the chapter to a phone or a desktop browser: the current recording ends (its sign-ins are kept for when the
+   * chapter comes back to that device) and a new one starts. The parts are joined into one chapter afterwards.
+   */
+  async device(phone: boolean): Promise<void> {
+    if (phone === this.phone) return;
+    this.saved.set(this.phone, await this.context.storageState());
+    await this.endPart();
+    this.phone = phone;
+    this.current = "";
+    await this.open(this.browser, this.videoDir, this.saved.get(phone));
+  }
+
+  private async endPart(): Promise<void> {
+    const video = this.page.video();
+    this.offsetMs += Date.now() - this.partStart;
+    await this.context.close();
+    if (!video) throw new Error(`Chapter ${this.chapter} produced no video`);
+    this.videos.push(await video.path());
+  }
+
   private mark(kind: TimelineEntry["kind"], lines: string[]): void {
-    this.entries.push({ chapter: this.chapter, atMs: Date.now() - this.t0, kind, lines });
+    this.entries.push({ chapter: this.chapter, atMs: this.offsetMs + Date.now() - this.partStart, kind, lines });
   }
 
   async pause(ms = BEAT_MS): Promise<void> {
@@ -246,11 +282,10 @@ export class Recorder {
     await locator.pressSequentially(text, { delay: TYPE_DELAY_MS });
   }
 
-  async close(): Promise<string> {
-    const video = this.page.video();
-    await this.context.close();
-    if (!video) throw new Error(`Chapter ${this.chapter} produced no video`);
-    return video.path();
+  /** Ends the chapter; returns its raw recordings in order. */
+  async close(): Promise<string[]> {
+    await this.endPart();
+    return [...this.videos];
   }
 }
 
@@ -264,6 +299,49 @@ interface Ctx {
   sessions: Map<string, Awaited<ReturnType<BrowserContext["storageState"]>>>;
   /** Filled by chapter 2: the verification the family completed on camera. */
   familyVerificationId?: string;
+  /** Scratch directory for files the chapters upload (the synthetic invoice). */
+  work: string;
+}
+
+/** The provider the family names in chapter 6: SYNTHETIC, on the reserved example.com domain, unknown to Passport. */
+export const ANY_VENDOR = Object.freeze({
+  name: "Sunrise Math Lab (demo)",
+  website: "sunrise-mathlab.example.com",
+  email: "billing@sunrise-mathlab.example.com",
+  amount: "540",
+  amountCents: 54_000,
+  reference: "SML-2207",
+});
+
+/** The deep link a provider's own page (or a message) could carry: /apply with the provider's details filled in. */
+export function anyVendorDeepLink(v: { name: string; website: string; amount: string; reference: string } = ANY_VENDOR): string {
+  const q = new URLSearchParams({ vendor: v.name, url: v.website, amount: v.amount, ref: v.reference });
+  return `/apply?${q.toString()}`;
+}
+
+/** The chapters in order. The overview card and the script read their titles from here. */
+export const CHAPTER_TITLES: ReadonlyArray<{ id: number; title: string }> = Object.freeze([
+  { id: 0, title: "What this is" },
+  { id: 1, title: "The website" },
+  { id: 2, title: "A family verifies (phone)" },
+  { id: 3, title: "The SGO dashboard" },
+  { id: 4, title: "A donor gives" },
+  { id: 5, title: "The camp handoff" },
+  { id: 6, title: "Apply at any vendor" },
+  { id: 7, title: "Your admin console" },
+  { id: 8, title: "What is real, what is next" },
+]);
+
+const titleOf = (id: number): string => CHAPTER_TITLES.find((c) => c.id === id)!.title;
+
+/** `--export 6=docs/demo/any-vendor.mp4`: also write one chapter, alone, to a file. */
+export function parseExports(values: readonly string[]): Array<{ chapter: number; file: string }> {
+  return values.map((v) => {
+    const m = /^(\d+)=(.+)$/.exec(v.trim());
+    if (!m || !CHAPTER_TITLES.some((c) => c.id === Number(m[1]))) throw new Error(`--export takes <chapter>=<file.mp4>, with a known chapter: "${v}"`);
+    if (!m[2]!.endsWith(".mp4")) throw new Error(`--export writes an .mp4 file: "${v}"`);
+    return { chapter: Number(m[1]), file: m[2]! };
+  });
 }
 
 async function latestSignInCode(page: Page, email: string, since: number): Promise<{ code: string; link: string }> {
@@ -423,7 +501,7 @@ function chapters(ctx: Ctx): ChapterSpec[] {
   return [
     {
       id: 0,
-      title: "What this is",
+      title: titleOf(0),
       run: async (r) => {
         await r.card("Passport · walkthrough", "Income verification and tax-credit giving for the federal scholarship tax credit", [
           "Texas first, built to the October 2026 proposed rules (not final).",
@@ -434,16 +512,17 @@ function chapters(ctx: Ctx): ChapterSpec[] {
           "Family intake — a parent verifies household income once.",
           "Verification core — the SGO's dashboard and API: decisions, review, evidence.",
         ]);
-        await r.card("What you are about to see", "Eight short chapters", [
+        await r.card("What you are about to see", "Nine short chapters", [
           "The website, then a family verifying on a phone.",
           "The SGO dashboard — the longest part: it is what an SGO buys.",
-          "A donor's gift, the camp handoff, your admin console, what is real.",
+          "A donor's gift, the camp handoff, and a family applying at any vendor.",
+          "Your admin console, and what is real.",
         ]);
       },
     },
     {
       id: 1,
-      title: "The website",
+      title: titleOf(1),
       run: async (r) => {
         await r.card("Chapter 1", "The website", ["The public home page at /: what Passport is, the key dates, and the ground rules it is built on."]);
         await r.goto("/");
@@ -464,7 +543,7 @@ function chapters(ctx: Ctx): ChapterSpec[] {
     },
     {
       id: 2,
-      title: "A family verifies (phone)",
+      title: titleOf(2),
       phone: true,
       run: async (r) => {
         const email = `dana.walkthrough.${Date.now().toString(36)}@passport.test`;
@@ -556,7 +635,7 @@ function chapters(ctx: Ctx): ChapterSpec[] {
     },
     {
       id: 3,
-      title: "The SGO dashboard",
+      title: titleOf(3),
       run: async (r) => {
         await r.card("Chapter 3", "The SGO dashboard", [
           "What a scholarship organization buys: the queue, the decisions, human review, evidence packs, giving records and the API.",
@@ -643,7 +722,7 @@ function chapters(ctx: Ctx): ChapterSpec[] {
     },
     {
       id: 4,
-      title: "A donor gives",
+      title: titleOf(4),
       run: async (r) => {
         await r.card("Chapter 4", "A donor gives", [
           "Individuals only, to an SGO on the list.",
@@ -704,7 +783,7 @@ function chapters(ctx: Ctx): ChapterSpec[] {
     },
     {
       id: 5,
-      title: "The camp handoff",
+      title: titleOf(5),
       run: async (r) => {
         await r.card("Chapter 5", "The camp handoff", [
           "A fictional summer camp's checkout with a “Pay with a scholarship” button.",
@@ -747,9 +826,153 @@ function chapters(ctx: Ctx): ChapterSpec[] {
     },
     {
       id: 6,
-      title: "Your admin console",
+      title: titleOf(6),
       run: async (r) => {
-        await r.card("Chapter 6", "Your admin console", ["Platform-admin only: the legal switches, the income-limit table, and the audit log."]);
+        const v = ANY_VENDOR;
+        const familyEmail = DEMO_LOGINS.applyFamily;
+        const invoice = join(ctx.work, "SYNTHETIC_sunrise-math-lab_invoice.pdf");
+        writeFileSync(
+          invoice,
+          await syntheticInvoicePdf({
+            vendorName: v.name,
+            vendorAddress: "Austin, TX (fictional)",
+            invoiceNumber: v.reference,
+            issuedOn: "2026-11-24",
+            billTo: "Thanh Example",
+            student: "Bao Example",
+            lines: [{ description: "Math lab, 12 small-group sessions, spring term", amountCents: v.amountCents }],
+          }),
+        );
+        await r.card("Chapter 6", "Apply at any vendor", [
+          "A family asks its scholarship organization to pay a school, tutor or program, even one that has never heard of Passport.",
+          "The organization decides; nothing is promised. The payment rules are proposed, not final. In the sandbox no money moves.",
+        ]);
+
+        // The family, on a phone, from a link on the provider's own page.
+        await r.device(true);
+        await r.goto(anyVendorDeepLink());
+        await r.say("A link from the tutor's page opens /apply with the provider's name, price and invoice number filled in. The tutor never signed up for anything.");
+        await r.page.getByRole("link", { name: /^Start/ }).click();
+        await r.page.getByLabel("Email address").waitFor();
+        await r.type(r.page.getByLabel("Email address"), familyEmail);
+        const since = Date.now();
+        await r.page.getByRole("button", { name: "Email me a sign-in link" }).click();
+        await r.page.getByText("Check your email").waitFor();
+        const { code } = await latestSignInCode(r.page, familyEmail, since);
+        await r.type(r.page.getByLabel("Digit 1 of 6"), code);
+        await r.page.waitForURL(/\/apply\/new\/who/);
+        await r.page.waitForLoadState("networkidle").catch(() => undefined);
+        await r.page.getByRole("radio", { name: "Bao Example" }).check();
+        await r.page.getByRole("radio", { name: /^Add it/ }).check();
+        await r.page.getByLabel("Kind of provider").selectOption({ label: "Tutoring" });
+        await r.type(r.page.getByLabel("Billing or contact email(optional)"), v.email);
+        await r.show(r.page.getByRole("textbox", { name: "Name", exact: true }), 160);
+        await r.say("This family verified its income with Lone Star earlier. It picks the student and names the provider: nobody has heard of Sunrise Math Lab.");
+        await r.page.getByRole("button", { name: "Continue" }).click();
+        await r.page.getByRole("heading", { name: "What is it for?" }).waitFor();
+        await r.type(r.page.getByLabel("What it is"), "Math lab, 12 small-group sessions, spring term");
+        await r.page.getByRole("radio", { name: "Academic tutoring", exact: true }).check();
+        await r.say("The amount is the provider's own price for this student, with no markup. Kinds of expense follow the words of section 530(b)(3)(A).");
+        await r.page.getByRole("button", { name: "Continue" }).click();
+        await r.page.getByRole("heading", { name: "Choose the organization" }).waitFor();
+        await r.page.getByRole("radio", { name: new RegExp(`^${DEMO_SGOS.primary.name.replace(/[()]/g, "\\$&")}`) }).check();
+        await r.say("Organizations that take requests from Texas families. The family already verified with this one.");
+        await r.page.getByRole("button", { name: "Save and continue" }).click();
+        await r.page.getByRole("heading", { name: "Add the invoice or quote" }).waitFor();
+        await r.page.getByLabel("Choose files").setInputFiles(invoice);
+        await r.page.getByRole("region", { name: "Your files" }).getByRole("button", { name: /^Remove / }).waitFor({ timeout: 30_000 });
+        await r.say("The invoice, a synthetic PDF, attached from the phone.");
+        await r.page.getByRole("link", { name: "Continue" }).click();
+        await r.page.getByRole("heading", { name: "Check your income once" }).waitFor();
+        await r.say("Income is checked once. This family already has an eligible result with Lone Star, so nothing is uploaded again.");
+        await r.page.getByRole("button", { name: "Use my income check" }).click();
+        await r.page.getByText(/is done and can be used/).waitFor();
+        await r.pause(1_200);
+        await r.page.getByRole("link", { name: "Continue", exact: true }).click();
+        await r.page.getByRole("heading", { name: "Check and send" }).waitFor();
+        await r.show(r.page.getByRole("checkbox", { name: /I have read these statements/ }), 420);
+        await r.say("The family's statement in exact words: not related to the provider, no double payment, any excess goes back. Sending promises nothing.");
+        await r.page.getByRole("checkbox", { name: /I have read these statements/ }).check();
+        await r.page.getByRole("button", { name: "Send the request" }).click();
+        await r.page.waitForURL(/\/family\/requests\/req_/);
+        const requestId = /\/family\/requests\/(req_[A-Za-z0-9_-]+)/.exec(r.page.url())![1]!;
+        await drain(ctx);
+        await r.page.reload();
+        await r.page.waitForLoadState("networkidle").catch(() => undefined);
+        await r.say("Sent. Lone Star is reviewing it: not an approval yet, and the family never pays a fee.");
+
+        // The SGO decides.
+        await r.device(false);
+        const sgoState = await session(ctx, DEMO_LOGINS.sgoOwner);
+        await r.context.addCookies(sgoState.cookies);
+        await r.goto("/sgo/requests");
+        await r.say("Lone Star's request queue: the new request, a possible duplicate, and a camp the proposed rules do not settle.");
+        await r.goto(`/sgo/requests/${requestId}`);
+        await r.say("The SGO sees everything: the student, the provider as the family typed it, the invoice, the income check and the duplicate check.");
+        await r.page.getByText("Pre-approve or block this vendor").click();
+        await r.page.getByLabel("Decision", { exact: true }).selectOption("pre_approved");
+        await r.type(r.page.getByLabel("Basis", { exact: true }), "Checked the business registration and the tutor's website (demo).");
+        await r.show(r.page.getByRole("button", { name: "Record decision" }), 260);
+        await r.say("To pay a provider directly, the organization first records its own check of it, with the basis in its own words.");
+        await r.page.getByRole("button", { name: "Record decision" }).click();
+        await r.page.getByText("Pre-approved by you").waitFor();
+        await r.page.getByRole("radio", { name: /^Pay the vendor directly/ }).check();
+        await r.page.getByRole("checkbox", { name: /I have read the compliance reminders/ }).check();
+        await r.show(r.page.getByRole("radio", { name: /^Pay the vendor directly/ }), 200);
+        await r.say("Approving is the organization's own decision: an amount no higher than the price, and one of the payment routes in the proposed rules.");
+        await r.page.getByRole("button", { name: "Approve", exact: true }).click();
+        await r.page.getByRole("dialog").getByRole("button", { name: "Approve" }).click();
+        await r.page.getByRole("button", { name: "Email the payment link" }).waitFor();
+        await r.show(r.page.locator("#actions"), 90);
+        await r.say("Approved. The tutor gets a single-use payment link by email. No account and no integration on its side.");
+        await r.page.getByRole("button", { name: "Email the payment link" }).click();
+        await r.page.getByText("Waiting for the vendor").first().waitFor();
+        await drain(ctx);
+
+        // The provider: opens the emailed link on its phone.
+        const mail = await r.page.request.get(`/dev/mail/latest?template=vendor_pay_link&to=${encodeURIComponent(v.email)}`);
+        const payLink = ((await mail.json()) as { links: string[] }).links.find((l) => l.includes("/pay/"));
+        if (!payLink) throw new Error("No payment link was emailed to the provider");
+        await r.device(true);
+        await r.goto(new URL(payLink).pathname);
+        await r.say("The tutor's page: who wants to pay it, how much, for which student and invoice. Nothing about the family's income.");
+        await r.show(r.page.getByRole("heading", { name: "Accept the payment" }), 80);
+        await r.say("It states in its own words: not related to the student, the amount is its real price, and any excess goes back to the organization.");
+        for (const box of await r.page.getByRole("checkbox").all()) {
+          await box.check();
+          await r.pause(300);
+        }
+        await r.type(r.page.getByLabel("Your name"), "Sam Synthetic");
+        await r.type(r.page.getByLabel("Your email"), "sam@sunrise-mathlab.example.com");
+        await r.page.getByRole("button", { name: "Accept the payment" }).click();
+        await r.page.getByRole("heading", { name: "Payment accepted" }).waitFor();
+        await r.say("Accepted. In the sandbox the payout is simulated: no money moves. The standard payout has no fee.");
+        await drain(ctx);
+
+        // The organization sees the payout; in the sandbox it is made to arrive now.
+        await r.device(false);
+        await r.goto(`/sgo/requests/${requestId}`);
+        await r.show(r.page.locator("#actions"), 90);
+        await r.page.getByText("Sandbox: simulate the payout arriving").click();
+        await r.say("The payout is on its way. A sandbox payout settles after a simulated delay; here it is made to arrive now.");
+        await r.page.getByRole("button", { name: "Simulate the payout arriving" }).click();
+        await r.page.getByRole("heading", { name: "Nothing more to do" }).waitFor();
+        await drain(ctx);
+        await r.page.reload();
+        await r.page.waitForLoadState("networkidle").catch(() => undefined);
+        await r.say("Paid and closed: the payment, its route and every fee (none here) stay in the record and the payments ledger.");
+
+        // Back to the family.
+        await r.device(true);
+        await r.goto(`/family/requests/${requestId}`);
+        await r.say("The family's page now reads paid. It never handled the money, and never paid a fee.");
+      },
+    },
+    {
+      id: 7,
+      title: titleOf(7),
+      run: async (r) => {
+        await r.card("Chapter 7", "Your admin console", ["Platform-admin only: the legal switches, the income-limit table, and the audit log."]);
         await r.goto("/admin/gates");
         await r.say("Gates & fees. The fee structure stays at none: the rules do not say how a platform fee on a 25F gift is treated.");
         await r.show(r.page.getByRole("heading", { name: "Change the fee structure" }), 120);
@@ -768,17 +991,17 @@ function chapters(ctx: Ctx): ChapterSpec[] {
       },
     },
     {
-      id: 7,
-      title: "What is real, what is next",
+      id: 8,
+      title: titleOf(8),
       run: async (r) => {
-        await r.card("Chapter 7", "What is real versus sandbox", [
-          "Real: the income engine for all 254 counties, decisions, review, evidence packs, the API, webhooks, the dashboards.",
-          "Sandbox stand-ins: payments (no money moves), the payroll/bank rail, email (outbox), the SGO list (fictional).",
-          "Every limit is labeled provisional until the IRS publishes its table.",
+        await r.card("Chapter 8", "What is real versus sandbox", [
+          "Real: the income engine for all 254 counties, decisions, review, evidence packs, purchase requests and their records, the API, webhooks, the dashboards.",
+          "Sandbox stand-ins: payments, single-use cards and vendor payouts (no money moves), the payroll/bank rail, email (outbox), the SGO list (fictional).",
+          "Every limit is labeled provisional until the IRS publishes its table. The payment rules are proposed, not final.",
         ]);
         await r.card("Only you can supply", "Outside accounts and sign-offs", [
-          "A Stripe account (on the parent's entity) and a data-rail contract (Plaid, Argyle, Pinwheel or Truv).",
-          "Counsel's memos: the fee structure and the FCRA posture.",
+          "A Stripe account (on the parent's entity), a data-rail contract (Plaid, Argyle, Pinwheel or Truv), and a card-issuing and payout partner that brings a bank.",
+          "Counsel's memos: the fee structures, the FCRA posture, and which expenses qualify.",
           "IRS SGO portal registration (by each SGO), a domain, and an email sender.",
         ]);
         await r.card("Run it yourself", "Three commands", [
@@ -818,6 +1041,7 @@ async function main(): Promise<void> {
       "data-dir": { type: "string", default: process.env.ECCA_DATA_DIR ?? ".data" },
       out: { type: "string", default: join("docs", "demo") },
       chapters: { type: "string" },
+      export: { type: "string", multiple: true },
       keep: { type: "boolean", default: false },
       resume: { type: "string" },
       ffmpeg: { type: "string" },
@@ -841,7 +1065,8 @@ async function main(): Promise<void> {
   const listener = await startDemoWebhookListener();
 
   const browser = await chromium.launch();
-  const ctx: Ctx = { base, creds, browser, sessions: new Map() };
+  const exports = parseExports(values.export ?? []);
+  const ctx: Ctx = { base, creds, browser, sessions: new Map(), work };
   const specs = chapters(ctx).filter((c) => !wanted || wanted.has(c.id));
   const entries: TimelineEntry[] = [];
   const segments: Array<{ id: number; file: string; ms: number }> = [];
@@ -857,7 +1082,7 @@ async function main(): Promise<void> {
       }
       console.log(`Recording chapter ${spec.id}: ${spec.title}`);
       const state =
-        spec.id === 3 ? await session(ctx, DEMO_LOGINS.sgoOwner) : spec.id === 6 ? await session(ctx, DEMO_LOGINS.admin) : undefined;
+        spec.id === 3 ? await session(ctx, DEMO_LOGINS.sgoOwner) : spec.id === 7 ? await session(ctx, DEMO_LOGINS.admin) : undefined;
       const r = new Recorder(spec.id, spec.phone === true, base);
       await r.open(browser, join(work, `raw-${spec.id}`), state);
       try {
@@ -868,8 +1093,19 @@ async function main(): Promise<void> {
         console.error(`Chapter ${spec.id} failed at ${r.page.url()} (screenshot in ${work})`);
         throw e;
       }
-      const raw = await r.close();
-      encodeSegment(ffmpeg, raw, seg);
+      const raws = await r.close();
+      if (raws.length === 1) encodeSegment(ffmpeg, raws[0]!, seg);
+      else {
+        // A chapter that moved between a phone and a desktop: each part is padded to 1280x720, then joined.
+        const parts = raws.map((raw, i) => {
+          const part = join(work, `seg-${spec.id}-part-${i}.mp4`);
+          encodeSegment(ffmpeg, raw, part);
+          return part;
+        });
+        const partList = join(work, `parts-${spec.id}.txt`);
+        writeFileSync(partList, parts.map((f) => `file '${f.replace(/'/g, "'\\''")}'`).join("\n"));
+        execFileSync(ffmpeg, ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", partList, "-c", "copy", seg]);
+      }
       writeFileSync(timeline, JSON.stringify(r.entries));
       segments.push({ id: spec.id, file: seg, ms: ffprobeDuration(ffprobe, seg) });
       entries.push(...r.entries);
@@ -891,6 +1127,13 @@ async function main(): Promise<void> {
     t += s.ms;
   }
   const total = ffprobeDuration(ffprobe, video);
+  for (const ex of exports) {
+    const seg = segments.find((x) => x.id === ex.chapter);
+    if (!seg) throw new Error(`--export ${ex.chapter}: that chapter was not recorded in this run`);
+    const file = resolve(ex.file);
+    execFileSync(ffmpeg, ["-y", "-loglevel", "error", "-i", seg.file, "-c", "copy", "-movflags", "+faststart", file]);
+    console.log(`Wrote chapter ${ex.chapter} alone to ${file} (${clock(ffprobeDuration(ffprobe, file))})`);
+  }
   const script = renderScript(chapters(ctx).map(({ id, title }) => ({ id, title })), entries, starts, total, new Date().toISOString().slice(0, 10));
   writeFileSync(join(outDir, "walkthrough-script.md"), script);
   if (!values.keep) rmSync(work, { recursive: true, force: true });

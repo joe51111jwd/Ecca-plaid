@@ -11,6 +11,7 @@ const PATHS = [
   { href: "/docs/quickstart", title: "Quickstart", body: "Create a verification with curl, open the family link, receive the webhook, download the evidence." },
   { href: "/docs/verifications", title: "The Verification object", body: "Every field: status and stage, the provisional flag, both threshold readings, what expires when." },
   { href: "/docs/webhooks", title: "Webhooks", body: "Event catalogue, payloads, signature verification you can paste into Node, retries." },
+  { href: "/docs/requests", title: "Purchase requests", body: "Families ask you to pay any school, tutor or program: the API object and the request.* events." },
   { href: "/docs/handoffs", title: "Camps & schools", body: "Hold a booking while a family verifies with a partner SGO: redirect or embed." },
 ];
 

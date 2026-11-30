@@ -184,6 +184,90 @@ export const listDonationsQuery = z.strictObject({
   starting_after: startingAfterQuery,
 });
 
+/* ------------------------------------------------------------------------------- purchase requests */
+
+/** Statuses a sent purchase request can have (drafts are the family's own and never listed). */
+const PURCHASE_REQUEST_STATUSES = ["submitted", "in_review", "more_info", "approved", "declined", "canceled", "expired", "paid", "closed"] as const;
+const PAYMENT_ROUTE_VALUES = ["family_reimbursement", "school_direct", "vendor_direct", "wallet_card"] as const;
+const REQUEST_CATEGORY_VALUES = [
+  "tuition",
+  "fees",
+  "academic_tutoring",
+  "special_needs_services",
+  "books",
+  "supplies",
+  "other_equipment",
+  "room_and_board",
+  "uniforms",
+  "transportation",
+  "supplementary_items_services",
+  "computer_technology",
+  "other",
+] as const;
+
+export const listRequestsQuery = z.strictObject({
+  status: z.enum(PURCHASE_REQUEST_STATUSES).optional(),
+  vendor_id: z.string().min(1).max(128).optional(),
+  limit: limitQuery,
+  starting_after: startingAfterQuery,
+});
+
+export const purchaseRequestSchema = named(
+  "PurchaseRequest",
+  z.strictObject({
+    id: z.string(),
+    object: z.literal("purchase_request"),
+    livemode: z.boolean(),
+    status: z.enum(PURCHASE_REQUEST_STATUSES),
+    category: z.enum(REQUEST_CATEGORY_VALUES).describe("From the words of 26 U.S.C. 530(b)(3)(A); `other` is anything else (your organization decides)."),
+    amount_usd: usd.describe("The vendor's price for this student, as the family entered it."),
+    approved_amount_usd: usd.nullable(),
+    paid_amount_usd: usd.nullable(),
+    route: z.enum(PAYMENT_ROUTE_VALUES).nullable().describe("The payment route your organization approved (proposed Reg. 1.25F-3(c)(5))."),
+    vendor: z.strictObject({ id: z.string(), name: z.string().nullable(), website_host: z.string().nullable() }),
+    student_member_id: z.string(),
+    verification_id: z.string().nullable(),
+    award_id: z.string().nullable(),
+    vendor_reference: z.string().nullable(),
+    service_period: z.strictObject({ start: isoDate.nullable(), end: isoDate.nullable() }),
+    receipt: z.strictObject({ required: z.boolean(), due_at: isoDateTime.nullable(), accepted_usd: usd, overdue: z.boolean() }),
+    refund_due_usd: usd.describe("Paid above the receipts accepted; due back to your organization from the vendor or school."),
+    refunded_usd: usd,
+    decline_code: z.enum(["not_eligible", "sgo_declined"]).nullable(),
+    created_at: isoDateTime,
+    submitted_at: isoDateTime.nullable(),
+    decided_at: isoDateTime.nullable(),
+    paid_at: isoDateTime.nullable(),
+    closed_at: isoDateTime.nullable(),
+  }),
+  "A family's purchase request to your organization. Ids, amounts, status and route only: no names, descriptions, documents or income (read those in the dashboard, where every read is audited).",
+);
+
+export const purchaseRequestEventDataSchema = named(
+  "PurchaseRequestEventData",
+  z.strictObject({
+    id: z.string(),
+    object: z.literal("purchase_request"),
+    livemode: z.boolean(),
+    status: z.enum(PURCHASE_REQUEST_STATUSES),
+    category: z.enum(REQUEST_CATEGORY_VALUES),
+    amount_usd: usd,
+    approved_amount_usd: usd.nullable(),
+    paid_amount_usd: usd.nullable(),
+    refund_due_usd: usd,
+    route: z.enum(PAYMENT_ROUTE_VALUES).nullable(),
+    verification_id: z.string().nullable(),
+    award_id: z.string().nullable(),
+    vendor_id: z.string(),
+    decline_code: z.enum(["not_eligible", "sgo_declined"]).nullable(),
+    submitted_at: isoDateTime.nullable(),
+    decided_at: isoDateTime.nullable(),
+    paid_at: isoDateTime.nullable(),
+    closed_at: isoDateTime.nullable(),
+  }),
+  "The `data` of request.* events: the request's ids, amounts, status and route. Read the full request with GET /requests/{id}.",
+);
+
 /* ---------------------------------------------------------------------------------------- handoffs */
 
 const awardPaymentMethod = z.enum(["direct_to_vendor", "qualified_digital_wallet", "other"]);
@@ -403,5 +487,6 @@ export const handoffListSchema = listOf("HandoffList", handoffSchema);
 export const eventListSchema = listOf("EventList", eventSchema);
 export const webhookEndpointListSchema = listOf("WebhookEndpointList", webhookEndpointSchema);
 export const webhookDeliveryListSchema = listOf("WebhookDeliveryList", webhookDeliverySchema);
+export const purchaseRequestListSchema = listOf("PurchaseRequestList", purchaseRequestSchema);
 
 export type ListEnvelope<T> = { object: "list"; data: T[]; has_more: boolean; next_cursor: string | null };

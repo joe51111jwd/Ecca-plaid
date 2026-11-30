@@ -68,6 +68,14 @@ export const sgoProfiles = pgTable(
     acceptsDonations: boolean("accepts_donations").notNull().default(true),
     /** Will accept applicants arriving from a point-of-booking handoff. */
     acceptsHandoffs: boolean("accepts_handoffs").notNull().default(false),
+    /** Will accept purchase requests that families start themselves for any vendor (src/server/requests). Off until the SGO turns it on. */
+    acceptsRequests: boolean("accepts_requests").notNull().default(false),
+    /** Short public note families see when choosing where to send a request (e.g. what the organization funds). */
+    requestNote: text("request_note"),
+    /** Days after payment within which a receipt is due on the receipt routes. Null uses the platform default (src/server/requests policy). */
+    receiptWindowDays: integer("receipt_window_days"),
+    /** Expense categories the SGO accepts requests for (src/db/schema/request.ts REQUEST_CATEGORIES). Null means every category. */
+    allowedRequestCategories: jsonb("allowed_request_categories").$type<string[]>(),
     /** The SGO chose to work in the dashboard only (no webhook endpoint needed). */
     dashboardOnly: boolean("dashboard_only").notNull().default(false),
     /** Income cap as a percent of area median gross income. Statutory maximum 300; an SGO may set a stricter policy. */

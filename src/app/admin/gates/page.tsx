@@ -29,6 +29,8 @@ import { formatUsd } from "@/lib/money";
 import { formatBps } from "@/server/businesses";
 import { listSettings, STATUTORY_CREDIT_START_DATE, type SettingSnapshot } from "@/server/settings";
 import { saveFeeStructureAction, setCreditStartDateAction, setListSourceAction, setLiveGiftsAction } from "../_actions";
+import { RequestFeesSection } from "@/features/requests/components/RequestFeesSection";
+import { saveRequestFeesAction } from "../vendors/_actions";
 
 export const metadata: Metadata = { title: "Gates & fees" };
 
@@ -57,6 +59,7 @@ export default async function GatesPage() {
   await requireAdminPage("/admin/gates");
   const [settings, listed] = await Promise.all([listSettings(), countListedEntriesBySource()]);
   const fees = settingOf(settings, "fees.structure");
+  const requestFees = settingOf(settings, "requests.fees");
   const live = settingOf(settings, "gifts.liveEnabled");
   const credit = settingOf(settings, "credit.startDate");
   const listSource = settingOf(settings, "sgoList.source");
@@ -163,6 +166,9 @@ export default async function GatesPage() {
           </AdminActionForm>
         </Card>
       </Section>
+
+      {/* ---------------------------------------------------------------------------------- request fees */}
+      <RequestFeesSection setting={requestFees} action={saveRequestFeesAction} />
 
       {/* ------------------------------------------------------------------------------------ live gifts */}
       <Section id="live-gifts" title="Live gifts" description="Whether real-money section 25F gifts are accepted. While off, only sandbox gifts can be made and no money moves.">

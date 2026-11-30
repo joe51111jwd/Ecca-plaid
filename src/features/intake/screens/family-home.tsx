@@ -208,8 +208,11 @@ function ConsentsPanel({ consents, views, locale, userId, isOwner }: { consents:
   );
 }
 
-/** The whole /family page. Redirects to sign-in when nobody is signed in. */
-export async function renderFamilyHome(query: SearchParams): Promise<ReactNode> {
+/** A panel another feature adds to the household page (for example the household's purchase requests). */
+export type FamilyHomePanel = (args: { householdId: string; userId: string; locale: Locale }) => Promise<ReactNode>;
+
+/** The whole /family page. Redirects to sign-in when nobody is signed in. `firstPanel` renders at the top of the page. */
+export async function renderFamilyHome(query: SearchParams, firstPanel?: FamilyHomePanel): Promise<ReactNode> {
   const user: User | null = await getFamilyUser("page");
   const locale = await resolveLocale(query);
   if (!user) redirect(`/sign-in?next=${encodeURIComponent("/family")}${locale === "es" ? "&lang=es" : ""}`);
@@ -222,6 +225,7 @@ export async function renderFamilyHome(query: SearchParams): Promise<ReactNode> 
   const views = (await loadVerifications(consents, user.id)).reverse();
   const error = errorFromQuery(query, pageLocale);
   const notice = firstParam(query.notice);
+  const extra = firstPanel ? await firstPanel({ householdId: household.id, userId: user.id, locale: pageLocale }) : null;
 
   return (
     <FocusShell
@@ -254,6 +258,7 @@ export async function renderFamilyHome(query: SearchParams): Promise<ReactNode> 
           {f.revoked}
         </Alert>
       ) : null}
+      {extra ? <div className="mb-6">{extra}</div> : null}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">
           <VerificationsPanel views={views} locale={pageLocale} />

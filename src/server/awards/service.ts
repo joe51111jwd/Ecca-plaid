@@ -16,6 +16,7 @@ import {
   MAX_AWARD_CENTS,
   MAX_AWARD_NOTES_LENGTH,
   REASON_LENGTH,
+  REQUEST_AWARD_PAYMENT_METHODS,
   REVOKE_AFTER_COMPLETION_ALLOWED,
   type AwardPaymentMethod,
   type ComplianceReminder,
@@ -83,12 +84,16 @@ const optionalText = (max: number) =>
     .transform((v) => (v === null || v === undefined || v.trim() === "" ? null : v.trim()))
     .refine((v) => v === null || v.length <= max, `At most ${max} characters.`);
 
+const ALL_PAYMENT_METHODS = [...new Set([...AWARD_PAYMENT_METHODS, ...REQUEST_AWARD_PAYMENT_METHODS])] as [AwardPaymentMethod, ...AwardPaymentMethod[]];
+
 const offerSchema = z.strictObject({
   verificationId: id,
   handoffId: id.nullish(),
+  /** The approved family purchase request this award answers (src/server/requests calls with it). */
+  requestId: id.nullish(),
   studentMemberId: id.nullish(),
   amountCents: z.number({ error: "Enter the award in whole cents." }).int("Enter the award in whole cents.").positive("The award must be more than zero.").max(MAX_AWARD_CENTS, "The award is larger than this platform accepts."),
-  paymentMethod: z.enum(AWARD_PAYMENT_METHODS as [AwardPaymentMethod, ...AwardPaymentMethod[]], { error: "Choose how the award will be paid." }),
+  paymentMethod: z.enum(ALL_PAYMENT_METHODS, { error: "Choose how the award will be paid." }),
   notes: optionalText(MAX_AWARD_NOTES_LENGTH),
 });
 
@@ -112,6 +117,7 @@ function awardPayload(award: AwardRow): Record<string, unknown> {
     object: "award",
     verification_id: award.verificationId,
     handoff_id: award.handoffId,
+    request_id: award.requestId,
     student_member_id: award.studentMemberId,
     amount_usd: centsToUsdString(award.amountCents),
     payment_method: award.paymentMethod,
@@ -125,12 +131,25 @@ function awardPayload(award: AwardRow): Record<string, unknown> {
  * verification came from a booking handoff the award is for that booking unless another handoff id is given (which
  * is refused: an award can only be for the booking that created the verification). For a booking the amount cannot
  * exceed the booking amount, and the handoff must be eligible with its hold active.
+ *
+ * An award answering a family purchase request (`requestId`) needs the request to be this SGO's, in the actor's mode,
+ * approved, without an award yet, on the same verification; the amount cannot exceed the request's approved amount,
+ * the student is the request's student, and the method is one of REQUEST_AWARD_PAYMENT_METHODS. "reimbursement" is
+ * accepted only for a request. Pass the caller's transaction as `dbOrTx` to offer inside it.
  */
-export async function offerAward(sgoOrgId: string, input: OfferAwardInput, actor: AwardActor): Promise<OfferAwardResult> {
+export async function offerAward(sgoOrgId: string, input: OfferAwardInput, actor: AwardActor, dbOrTx?: DbOrTx): Promise<OfferAwardResult> {
   const parsed = offerSchema.safeParse(input);
   if (!parsed.success) validationError(parsed.error, "Check the award.");
   const data = parsed.data;
-  const db = await getDb();
+  const requestId = data.requestId ?? null;
+  if (requestId === null && !AWARD_PAYMENT_METHODS.includes(data.paymentMethod)) {
+    throw invalid("A reimbursement award must answer a family's purchase request.", { fields: { paymentMethod: "Choose how the award will be paid." } });
+  }
+  if (requestId !== null && !REQUEST_AWARD_PAYMENT_METHODS.includes(data.paymentMethod)) {
+    throw invalid("Choose how the request will be paid.", { fields: { paymentMethod: "Not a payment method for a purchase request." } });
+  }
+  if (requestId !== null && data.handoffId) throw invalid("An award cannot answer both a booking and a purchase request.", { fields: { handoffId: "Not allowed with a request." } });
+  const db = dbOrTx ?? (await getDb());
   return db.transaction(async (tx) => {
     await authorize(tx, actor, sgoOrgId);
     const v = schema.verifications;
@@ -144,8 +163,26 @@ export async function offerAward(sgoOrgId: string, input: OfferAwardInput, actor
     if (verification.status !== "eligible") throw conflict("An award can be offered only for a verification that is eligible.");
     if (verification.expiresAt && verification.expiresAt.getTime() <= now().getTime()) throw conflict("This verification result has expired. Ask the family to verify again before offering an award.");
 
-    const handoffId = data.handoffId ?? verification.handoffId ?? null;
+    const handoffId = requestId !== null ? null : (data.handoffId ?? verification.handoffId ?? null);
     if (handoffId !== null && handoffId !== verification.handoffId) throw conflict("An award can only be for the booking that started this verification.");
+
+    let studentMemberId = data.studentMemberId ?? null;
+    if (requestId !== null) {
+      const r = schema.purchaseRequests;
+      const [request] = await tx
+        .select({ status: r.status, awardId: r.awardId, verificationId: r.verificationId, approvedAmountCents: r.approvedAmountCents, studentMemberId: r.studentMemberId })
+        .from(r)
+        .where(and(eq(r.id, requestId), eq(r.sgoOrgId, sgoOrgId), eq(r.mode, actor.mode)))
+        .limit(1);
+      if (!request) throw notFound("Purchase request");
+      if (request.status !== "approved" || request.awardId !== null) throw conflict("An award can answer only an approved request that has no award yet.");
+      if (request.verificationId !== verification.id) throw conflict("The award must use the request's own verification.");
+      if (request.approvedAmountCents === null || data.amountCents > request.approvedAmountCents) {
+        throw invalid("The award cannot be more than the approved amount of the request.", { fields: { amountCents: "More than the approved amount." } });
+      }
+      if (studentMemberId !== null && studentMemberId !== request.studentMemberId) throw invalid("The award must be for the request's student.", { fields: { studentMemberId: "Not the request's student." } });
+      studentMemberId = request.studentMemberId;
+    }
 
     if (handoffId !== null) {
       const [handoff] = await tx
@@ -159,13 +196,13 @@ export async function offerAward(sgoOrgId: string, input: OfferAwardInput, actor
       }
     }
 
-    if (data.studentMemberId) {
+    if (studentMemberId) {
       const [member] = await tx
         .select({ householdId: schema.householdMembers.householdId, removedAt: schema.householdMembers.removedAt })
         .from(schema.householdMembers)
-        .where(eq(schema.householdMembers.id, data.studentMemberId))
+        .where(eq(schema.householdMembers.id, studentMemberId))
         .limit(1);
-      const listed = verification.studentMemberIds.length === 0 || verification.studentMemberIds.includes(data.studentMemberId);
+      const listed = verification.studentMemberIds.length === 0 || verification.studentMemberIds.includes(studentMemberId);
       if (!member || member.removedAt || member.householdId !== verification.householdId || !listed) {
         throw invalid("Choose a student from this verification's household.", { fields: { studentMemberId: "Not a student on this verification." } });
       }
@@ -179,7 +216,8 @@ export async function offerAward(sgoOrgId: string, input: OfferAwardInput, actor
         orgId: sgoOrgId,
         verificationId: verification.id,
         handoffId,
-        studentMemberId: data.studentMemberId ?? null,
+        requestId,
+        studentMemberId,
         amountCents: data.amountCents,
         status: "offered",
         paymentMethod: data.paymentMethod,
@@ -196,7 +234,7 @@ export async function offerAward(sgoOrgId: string, input: OfferAwardInput, actor
         orgId: sgoOrgId,
         action: "award.offer",
         target: { type: "award", id: award.id },
-        metadata: { verificationId: verification.id, handoffId, amountCents: award.amountCents, paymentMethod: award.paymentMethod, mode: actor.mode },
+        metadata: { verificationId: verification.id, handoffId, requestId, amountCents: award.amountCents, paymentMethod: award.paymentMethod, mode: actor.mode },
         request: actor.request ?? null,
       },
       tx,
@@ -284,6 +322,9 @@ export async function updateAwardStatus(sgoOrgId: string, awardId: string, input
       .for("update", { of: schema.awards });
     if (!row) throw notFound("Award");
     const award = row.award;
+    if (award.requestId !== null) {
+      throw conflict("This award answers a family's purchase request. Record its payment or withdraw the approval on the request.", { reason: "request_award" });
+    }
     if (award.status === status) return { award, handoff: null };
     if (!canChangeAwardStatus(award.status, status)) throw conflict(`An award that is ${award.status} cannot become ${status}.`);
 
@@ -318,6 +359,42 @@ export async function updateAwardStatus(sgoOrgId: string, awardId: string, input
     );
     return { award: updated, handoff };
   });
+}
+
+/**
+ * The award of a purchase request follows its request (src/server/requests calls this inside its own transaction,
+ * after checking the actor): "paid" when a payment for the request settled, "revoked" when the SGO withdrew its
+ * approval before any payment. Setting the current status again changes nothing. Audited as award.paid /
+ * award.revoked. updateAwardStatus refuses these awards so the two can never disagree.
+ */
+export async function setRequestAwardStatus(
+  tx: DbOrTx,
+  input: { sgoOrgId: string; awardId: string; requestId: string; status: "paid" | "revoked"; note?: string | null },
+  ctx: { actor: AuditActor; mode: Mode; request?: AuditRequestInfo | null },
+): Promise<AwardRow> {
+  const [award] = await tx
+    .select()
+    .from(schema.awards)
+    .where(and(eq(schema.awards.id, input.awardId), eq(schema.awards.orgId, input.sgoOrgId), eq(schema.awards.requestId, input.requestId)))
+    .limit(1)
+    .for("update");
+  if (!award) throw notFound("Award");
+  if (award.status === input.status) return award;
+  if (!canChangeAwardStatus(award.status, input.status)) throw conflict(`An award that is ${award.status} cannot become ${input.status}.`);
+  const [updated] = await tx.update(schema.awards).set({ status: input.status }).where(and(eq(schema.awards.id, award.id), eq(schema.awards.status, award.status))).returning();
+  if (!updated) throw conflict("The award changed while this request was being handled. Try again.");
+  await audit(
+    {
+      actor: ctx.actor,
+      orgId: input.sgoOrgId,
+      action: `award.${input.status}`,
+      target: { type: "award", id: award.id },
+      metadata: { from: award.status, to: input.status, requestId: input.requestId, mode: ctx.mode, ...(input.note ? { note: input.note } : {}) },
+      request: ctx.request ?? null,
+    },
+    tx,
+  );
+  return updated;
 }
 
 /* ------------------------------------------------------------------------------------------- reads */

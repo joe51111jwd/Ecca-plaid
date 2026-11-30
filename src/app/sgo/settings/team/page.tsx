@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import type { Metadata } from "next";
 import { Badge, Card, CardHeader, DateTime, Field, Input, PageHeader, Select, Table, type TableColumn } from "@/components/ui";
 import type { MemberRole } from "@/db/schema";
@@ -15,9 +16,10 @@ export const metadata: Metadata = { title: "Team" };
 
 const ROLES = Object.keys(ROLE_LABELS) as MemberRole[];
 
-function RoleSelect({ name, defaultValue, allowOwner }: { name: string; defaultValue: MemberRole; allowOwner: boolean }) {
+/** Passes on what Field adds (id, aria-describedby, aria-invalid) so the label names the select. */
+function RoleSelect({ name, defaultValue, allowOwner, ...field }: { name: string; defaultValue: MemberRole; allowOwner: boolean } & Omit<ComponentProps<typeof Select>, "name" | "defaultValue" | "children">) {
   return (
-    <Select name={name} size="sm" defaultValue={defaultValue}>
+    <Select {...field} name={name} size="sm" defaultValue={defaultValue}>
       {ROLES.filter((r) => allowOwner || r !== "owner").map((r) => (
         <option key={r} value={r}>
           {ROLE_LABELS[r].label}

@@ -59,6 +59,51 @@ const feesStructureSchema = z
   });
 
 /**
+ * How the platform may be paid on purchase-request payments (src/server/disbursements). Never charged to the family,
+ * never taken from an award, always disclosed to the SGO, and never deducted from what a vendor is owed unless that
+ * vendor ticks the instant payout after seeing the fee as a dollar figure (the standard payout stays free).
+ */
+export const REQUEST_FEE_STRUCTURES = ["none", "sgo_invoiced", "vendor_instant_payout"] as const;
+export type RequestFeeStructure = (typeof REQUEST_FEE_STRUCTURES)[number];
+
+/**
+ * POLICY cap on the SGO-invoiced fee: 2.5%, the top of the published range of fees programs pay on scholarship and
+ * ESA volume ("Rates actually published: 0.25% to 2.5%", docs/reference/money-movement/03-incumbents.md, Answer
+ * lines 1 and 5).
+ */
+export const REQUEST_SGO_FEE_MAX_BPS = 250;
+/**
+ * POLICY cap on the vendor-chosen instant payout fee: 1.25%, the highest published instant-payout fee a vendor
+ * chooses (BILL "Instant Transfer 1.25%"; Melio "Instant payment ... Fee 1%";
+ * docs/reference/money-movement/04-alternatives.md facts 14 and 15).
+ */
+export const VENDOR_INSTANT_PAYOUT_MAX_BPS = 125;
+
+export const REQUEST_FEES_GATE_MESSAGE =
+  "A purchase-request fee can only be activated once counsel's written memo is on file: record its reference (counselMemoRef) and the date it was approved (approvedAt) first.";
+
+const requestFeesSchema = z
+  .strictObject({
+    /**
+     * none                  — no platform fee on purchase-request payments.
+     * sgo_invoiced          — the SGO owes sgoFeeBps of each settled payment, invoiced separately and paid from
+     *                         administrative funds; the payment itself is never reduced.
+     * vendor_instant_payout — a vendor may choose an instant payout for vendorInstantPayoutBps, shown as a dollar
+     *                         figure before it accepts; the standard payout stays free.
+     */
+    active: z.enum(REQUEST_FEE_STRUCTURES),
+    sgoFeeBps: bps(REQUEST_SGO_FEE_MAX_BPS),
+    vendorInstantPayoutBps: bps(VENDOR_INSTANT_PAYOUT_MAX_BPS),
+    counselMemoRef: z.string().max(500).nullable(),
+    approvedAt: z.iso.datetime({ offset: true }).nullable(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.active === "none") return;
+    if (value.counselMemoRef === null || value.counselMemoRef.trim() === "") ctx.addIssue({ code: "custom", path: ["counselMemoRef"], message: REQUEST_FEES_GATE_MESSAGE });
+    if (value.approvedAt === null) ctx.addIssue({ code: "custom", path: ["approvedAt"], message: REQUEST_FEES_GATE_MESSAGE });
+  });
+
+/**
  * First day a gift can earn the section 25F credit (spec: "Gifts before that date do not earn the credit").
  * The date and its legal source are kept in one place, with the other tax rules.
  */
@@ -69,6 +114,12 @@ export const SETTING_DEFINITIONS = {
     schema: feesStructureSchema,
     default: { active: "none", sgoFeeBps: 0, donorServiceFeeBps: 0, counselMemoRef: null, approvedAt: null },
     description: "Platform fee on donor gifts. Stays \"none\" until counsel's memo on the fee structure is on file.",
+  }),
+  "requests.fees": defineSetting({
+    schema: requestFeesSchema,
+    default: { active: "none", sgoFeeBps: 0, vendorInstantPayoutBps: 0, counselMemoRef: null, approvedAt: null },
+    description:
+      "Platform fee on purchase-request payments. Stays \"none\" until counsel's memo is on file. Never charged to the family; always disclosed to the SGO; a vendor pays only if it chooses the instant payout.",
   }),
   "credit.startDate": defineSetting({
     schema: z.iso.date(),

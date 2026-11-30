@@ -135,7 +135,7 @@ export const emails = pgTable(
 
 /* Encrypted object storage index ------------------------------------------------------------------------ */
 
-export type ObjectPurpose = "upload" | "evidence_pdf" | "evidence_json" | "acknowledgment_pdf" | "irs_report" | "export" | "invoice_pdf";
+export type ObjectPurpose = "upload" | "evidence_pdf" | "evidence_json" | "acknowledgment_pdf" | "irs_report" | "export" | "invoice_pdf" | "request_document";
 
 /** Index of every stored blob. Bytes live in the object store, encrypted with a per-object key wrapped by the master key. */
 export const objects = pgTable(

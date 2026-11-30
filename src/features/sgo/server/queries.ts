@@ -3,9 +3,11 @@ import { acknowledgmentWorklist, buildAcknowledgment, buildLetter, listIrsReport
 import { audit } from "@/server/audit";
 import { listPartnershipsForSgo } from "@/server/businesses";
 import { listMembers, type MemberSummary } from "@/server/orgs";
+import { sgoRequestCounts, type SgoRequestCounts } from "@/server/disbursements";
 import { onboardingChecklist, type OnboardingChecklist } from "@/server/sgos";
 import { applicantLabels, listReviewQueue, listVerifications, statusCounts, type StatusCounts, type VerificationRow } from "@/server/verifications";
 import { currentReportingYear, reportingDeadlines, type ReportingDeadlines } from "../deadlines";
+import { mergeAttention, requestAttentionItems } from "@/features/requests/home";
 import { attentionItems, type AttentionItem } from "../home";
 import type { SgoActor } from "../types";
 
@@ -24,12 +26,16 @@ export function today(): string {
 export interface ShellCounts {
   reviewCount: number;
   partnerRequests: number;
+  /** Purchase requests waiting for a decision (this mode). */
+  requestCount: number;
 }
 
-/** The sidebar badges: verifications that need review (this mode) and camp/school requests waiting for an answer. */
+const requestActor = (a: SgoActor) => ({ userId: a.userId, mode: a.mode, request: a.request });
+
+/** The sidebar badges: verifications that need review and purchase requests that need a decision (this mode), and camp/school requests waiting for an answer. */
 export async function loadShellCounts(actor: SgoActor): Promise<ShellCounts> {
-  const [counts, pending] = await Promise.all([statusCounts(actor.orgId, actor.mode), listPartnershipsForSgo(actor.orgId, { status: "pending" })]);
-  return { reviewCount: counts.needs_review, partnerRequests: pending.length };
+  const [counts, pending, requests] = await Promise.all([statusCounts(actor.orgId, actor.mode), listPartnershipsForSgo(actor.orgId, { status: "pending" }), sgoRequestCounts(actor.orgId, requestActor(actor))]);
+  return { reviewCount: counts.needs_review, partnerRequests: pending.length, requestCount: requests.waitingForDecision };
 }
 
 export interface HomeData {
@@ -43,19 +49,22 @@ export interface HomeData {
   /** The newest verifications, each with the name the lists show (see applicantLabels). */
   recent: Array<VerificationRow & { label: string }>;
   reviews: { open: number; waitingOnFamily: number; oldestAgeDays: number | null };
+  /** Purchase-request counts in this mode. */
+  requests: SgoRequestCounts;
 }
 
 export async function loadHome(actor: SgoActor, on: string = today()): Promise<HomeData> {
   const reportingYear = currentReportingYear(on);
   const deadlines = reportingDeadlines(on, reportingYear);
   const reader = readerOf(actor);
-  const [counts, checklist, queue, worklist, reports, recent] = await Promise.all([
+  const [counts, checklist, queue, worklist, reports, recent, requests] = await Promise.all([
     statusCounts(actor.orgId, actor.mode),
     onboardingChecklist(actor.orgId),
     listReviewQueue(actor.orgId, { mode: actor.mode, limit: 100 }),
     acknowledgmentWorklist(actor.orgId, { mode: actor.mode, taxYear: reportingYear, limit: 1 }, reader),
     listIrsReports(actor.orgId, { mode: actor.mode, taxYear: reportingYear }, reader),
     listVerifications(actor.orgId, { mode: actor.mode, limit: 5 }),
+    sgoRequestCounts(actor.orgId, requestActor(actor)),
   ]);
   const labels = await applicantLabels(actor.orgId, recent.items);
   const reviews = {
@@ -72,16 +81,20 @@ export async function loadHome(actor: SgoActor, on: string = today()): Promise<H
     deadlines,
     worklist: { counts: worklist.counts, byAction: worklist.byAction, acknowledgmentDueDate: worklist.acknowledgmentDueDate, reportDueDate: worklist.reportDueDate },
     reportSubmitted,
-    attention: attentionItems({
-      mode: actor.mode,
-      reviews,
-      acknowledgments: { taxYear: reportingYear, donors: worklist.counts.donors, byAction: worklist.byAction, outstanding: worklist.counts.outstanding },
-      deadlines: { acknowledgment: deadlines.acknowledgment, report: deadlines.report },
-      reportSubmitted,
-      onboarding: { remaining, total: checklist.items.length },
-    }),
+    attention: mergeAttention(
+      attentionItems({
+        mode: actor.mode,
+        reviews,
+        acknowledgments: { taxYear: reportingYear, donors: worklist.counts.donors, byAction: worklist.byAction, outstanding: worklist.counts.outstanding },
+        deadlines: { acknowledgment: deadlines.acknowledgment, report: deadlines.report },
+        reportSubmitted,
+        onboarding: { remaining, total: checklist.items.length },
+      }),
+      requestAttentionItems(requests),
+    ),
     recent: recent.items.map((v) => ({ ...v, label: labels[v.id]! })),
     reviews,
+    requests,
   };
 }
 

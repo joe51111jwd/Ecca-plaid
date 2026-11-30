@@ -20,6 +20,7 @@
 import { createServer, type Server } from "node:http";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { PaymentRoute, RequestCategory } from "@/db/schema";
 
 /* ------------------------------------------------------------------------------------------------ constants */
 
@@ -32,6 +33,10 @@ export const DEMO_LOGINS = Object.freeze({
   campOwner: "director@camp-cedar-creek.example",
   donor: "donor@passport.test",
   jointDonor: "couple@passport.test",
+  /** Verified with Lone Star (the W-2 scenario) and has no requests: the walkthrough applies at a vendor as this family. */
+  applyFamily: "family.nguyen@passport.test",
+  /** Sends most of the seeded purchase requests; verified its income for the first of them. */
+  requestFamily: "family.rivera@passport.test",
 });
 
 /** The two sandbox SGOs, by their rows in data/sgo-list/provisional-sandbox.csv. */
@@ -66,6 +71,12 @@ export interface DemoCredentials {
   handoffBookingRef: string;
   /** The verification behind the held camp booking (in review until the SGO confirms the letter). */
   handoffVerificationId: string | null;
+  /** The purchase requests to Lone Star, one per state (REQUEST_SCENARIOS). */
+  requests: Record<RequestScenarioKey, string>;
+  /** Lone Star's vendor decisions: one pre-approved vendor, one blocked vendor. */
+  vendors: { preApprovedId: string; blockedId: string };
+  /** The vendor's payment page for the request waiting for the vendor (null once nothing is waiting). */
+  vendorPayLinkUrl: string | null;
 }
 
 /** The verification scenarios, each keyed by the SGO's external reference. */
@@ -82,6 +93,104 @@ export type ScenarioKey = keyof typeof SCENARIOS;
 
 export const HANDOFF_BOOKING_REF = "CCC-DEMO-0001";
 
+/**
+ * The family purchase requests to Lone Star ("apply at any vendor"), one per state a viewer should see. Each is keyed
+ * by its description, which is unique within the household that sends it.
+ */
+export const REQUEST_SCENARIOS = Object.freeze({
+  /** A tutor nobody has heard of, with a synthetic invoice; the income check was done for this request. */
+  tutorNeedsDecision: "Weekly algebra tutoring, two sessions a week, spring term (synthetic)",
+  /** The same school invoice sent again after it was paid: a possible duplicate. */
+  duplicateNeedsDecision: "Science lab fee, spring term — sent a second time (synthetic)",
+  /** An out-of-school program: whether it qualifies is not settled in the proposed rules. */
+  campNotSettled: "One-week summer science day camp (synthetic)",
+  /** Approved for vendor_direct to a pre-approved vendor; the payment link was emailed and waits for the vendor. */
+  waitingForVendor: "Reading intervention sessions, January to March (synthetic)",
+  /** Paid with a single-use card held by the SGO; the family's receipt is due. */
+  cardReceiptDue: "Laptop for schoolwork (synthetic)",
+  /** The family already paid; approved for reimbursement, the family's receipt waits for the SGO. */
+  reimbursementReceipt: "Student bus pass, spring term (synthetic)",
+  /** Paid by the SGO's own check, recorded: closed. */
+  closedSchool: "Science lab fee, spring term (synthetic)",
+  /** Declined by the SGO; it also blocked this vendor. */
+  declinedBlocked: "Weekly horseback riding lessons (synthetic)",
+});
+export type RequestScenarioKey = keyof typeof REQUEST_SCENARIOS;
+
+/** The SYNTHETIC vendors the request scenarios name. Every address is under the reserved example.com domain. */
+export const DEMO_VENDORS = Object.freeze({
+  tutor: { name: "Bright Path Tutoring (demo)", kind: "tutoring", website: "brightpath-tutoring.example.com", contactEmail: "office@brightpath-tutoring.example.com", city: "Austin", state: "TX" },
+  camp: { name: "Hill Country Science Camp (demo)", kind: "program", website: "hillcountry-science.example.com", city: "Dripping Springs", state: "TX" },
+  /** Pre-approved by Lone Star. */
+  reading: { name: "Lakeside Reading Clinic (demo)", kind: "tutoring", website: "lakeside-reading.example.com", contactEmail: "billing@lakeside-reading.example.com", city: "Austin", state: "TX" },
+  computers: { name: "Capitol Computer Supply (demo)", kind: "retailer", website: "capitol-computers.example.com", city: "Austin", state: "TX" },
+  transit: { name: "Metro Transit Pass Office (demo)", kind: "other", website: "metro-transit.example.com", city: "Houston", state: "TX" },
+  school: { name: "Pecan Grove Academy (demo)", kind: "school", website: "pecangrove-academy.example.com", contactEmail: "bursar@pecangrove-academy.example.com", city: "Houston", state: "TX" },
+  /** Blocked by Lone Star. */
+  riding: { name: "Pinewood Riding Stables (demo)", kind: "program", website: "pinewood-riding.example.com", city: "Katy", state: "TX" },
+} as const);
+
+export interface SyntheticInvoice {
+  vendorName: string;
+  vendorAddress: string;
+  invoiceNumber: string;
+  issuedOn: string;
+  billTo: string;
+  student: string;
+  lines: ReadonlyArray<{ description: string; amountCents: number }>;
+}
+
+function usd(cents: number): string {
+  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/**
+ * A one-page invoice PDF, plainly labelled SYNTHETIC on every line that could be mistaken for a real one. Used by the
+ * seed, the end-to-end suite and the walkthrough recorder.
+ */
+export async function syntheticInvoicePdf(inv: SyntheticInvoice): Promise<Uint8Array> {
+  const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
+  const doc = await PDFDocument.create();
+  doc.setTitle(`SYNTHETIC invoice ${inv.invoiceNumber}`);
+  doc.setProducer("Passport demo seed (synthetic)");
+  const page = doc.addPage([612, 792]);
+  const regular = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const ink = rgb(0.1, 0.12, 0.14);
+  const red = rgb(0.7, 0.1, 0.1);
+  page.drawRectangle({ x: 36, y: 734, width: 540, height: 30, color: rgb(1, 0.93, 0.93) });
+  page.drawText("SYNTHETIC SAMPLE - NOT A REAL INVOICE - FOR A SOFTWARE DEMO", { x: 52, y: 744, size: 12, font: bold, color: red });
+  page.drawText(inv.vendorName, { x: 52, y: 690, size: 20, font: bold, color: ink });
+  page.drawText(inv.vendorAddress, { x: 52, y: 670, size: 11, font: regular, color: ink });
+  page.drawText("INVOICE", { x: 460, y: 690, size: 20, font: bold, color: ink });
+  const meta: Array<[string, string]> = [
+    ["Invoice number", inv.invoiceNumber],
+    ["Issued", inv.issuedOn],
+    ["Bill to", inv.billTo],
+    ["Student", inv.student],
+  ];
+  meta.forEach(([k, v], i) => {
+    page.drawText(k, { x: 52, y: 620 - i * 20, size: 11, font: bold, color: ink });
+    page.drawText(v, { x: 180, y: 620 - i * 20, size: 11, font: regular, color: ink });
+  });
+  let y = 520;
+  page.drawLine({ start: { x: 52, y: y + 16 }, end: { x: 560, y: y + 16 }, thickness: 1, color: ink });
+  page.drawText("Description", { x: 52, y, size: 11, font: bold, color: ink });
+  page.drawText("Amount", { x: 500, y, size: 11, font: bold, color: ink });
+  for (const line of inv.lines) {
+    y -= 24;
+    page.drawText(line.description, { x: 52, y, size: 11, font: regular, color: ink });
+    page.drawText(usd(line.amountCents), { x: 500, y, size: 11, font: regular, color: ink });
+  }
+  y -= 30;
+  page.drawLine({ start: { x: 52, y: y + 18 }, end: { x: 560, y: y + 18 }, thickness: 1, color: ink });
+  const total = inv.lines.reduce((s, l) => s + l.amountCents, 0);
+  page.drawText("Total due", { x: 380, y, size: 12, font: bold, color: ink });
+  page.drawText(usd(total), { x: 500, y, size: 12, font: bold, color: ink });
+  page.drawText("Synthetic data: this business, person and amount are fictional.", { x: 52, y: 80, size: 10, font: regular, color: red });
+  return doc.save();
+}
+
 /** Who each synthetic household is and where it lives. ZIPs are chosen inside the named county. */
 interface FamilyPlan {
   email: string;
@@ -92,7 +201,7 @@ interface FamilyPlan {
   countyFips: string;
 }
 
-const FAMILIES: Record<Exclude<ScenarioKey, "otherSgo"> | "handoff", FamilyPlan> = {
+const FAMILIES: Record<Exclude<ScenarioKey, "otherSgo"> | "handoff" | "requests", FamilyPlan> = {
   snapEligible: { email: "family.garcia@passport.test", owner: { firstName: "Lucia", lastName: "Sample" }, student: { firstName: "Mateo", lastName: "Sample" }, address: { line1: "100 Fixture Lane", city: "Houston", zip: "77002" }, countyFips: "48201" },
   w2Eligible: { email: "family.nguyen@passport.test", owner: { firstName: "Thanh", lastName: "Example" }, student: { firstName: "Bao", lastName: "Example" }, address: { line1: "200 Synthetic Street", city: "Austin", zip: "78701" }, countyFips: "48453" },
   // Starr County is where the two readings of the proposed rule are furthest apart in the provisional table.
@@ -100,6 +209,7 @@ const FAMILIES: Record<Exclude<ScenarioKey, "otherSgo"> | "handoff", FamilyPlan>
   unreadableScan: { email: "family.okafor@passport.test", owner: { firstName: "Ada", lastName: "Testcase" }, student: { firstName: "Chidi", lastName: "Testcase" }, address: { line1: "400 Example Avenue", city: "Dallas", zip: "75201" }, countyFips: "48113" },
   awaitingFamily: { email: "family.patel@passport.test", owner: { firstName: "Priya", lastName: "Fixture" }, student: { firstName: "Arjun", lastName: "Fixture" }, extraAdult: { firstName: "Ravi", lastName: "Fixture" }, address: { line1: "500 Sample Court", city: "San Antonio", zip: "78205" }, countyFips: "48029" },
   ineligible: { email: "family.miller@passport.test", owner: { firstName: "Grace", lastName: "Mockdata" }, student: { firstName: "Owen", lastName: "Mockdata" }, address: { line1: "600 Fixture Boulevard", city: "Houston", zip: "77002" }, countyFips: "48201" },
+  requests: { email: "family.rivera@passport.test", owner: { firstName: "Rosa", lastName: "Mockup" }, student: { firstName: "Leo", lastName: "Mockup" }, address: { line1: "800 Placeholder Path", city: "Austin", zip: "78701" }, countyFips: "48453" },
   handoff: { email: "family.johnson@passport.test", owner: { firstName: "Tasha", lastName: "Demo" }, student: { firstName: "Kai", lastName: "Demo" }, address: { line1: "700 Camp Trail", city: "Austin", zip: "78701" }, countyFips: "48453" },
 };
 
@@ -111,6 +221,8 @@ const WAGES_CENTS = {
   awaitingFamily: 3_900_000,
   // Harris County, household of two: above both readings ($249,600).
   ineligible: 31_500_000,
+  // Travis County, household of two: under both readings.
+  requests: 6_130_000,
 } as const;
 
 const REQUEST = { ip: "198.51.100.200", userAgent: "passport-seed" } as const;
@@ -191,6 +303,10 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
   const handoffs = await import("@/server/handoffs");
   const jobs = await import("@/server/jobs");
   const registry = await import("@/server/jobs/registry");
+  const requests = await import("@/server/requests");
+  const disbursements = await import("@/server/disbursements");
+  const vendors = await import("@/server/vendors");
+  const { centralDateString, now: clockNow } = await import("@/lib/clock");
 
   const created: string[] = [];
   const skipped: string[] = [];
@@ -577,6 +693,159 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
     say(`handoff ${HANDOFF_BOOKING_REF}: ${synced?.status ?? "unchanged"}`);
   }
 
+  /* -------- purchase requests to Lone Star at vendors that never heard of Passport, one per state */
+  await sgos.updateSgoRequestPolicy(sgoA, { acceptsRequests: true, requestNote: "Fictional sandbox SGO: funds tutoring, school costs and learning equipment for Texas students." }, sys);
+  const reqReviewer = { userId: reviewerA, mode: "test" as const, request: REQUEST };
+  const requestIds: Partial<Record<RequestScenarioKey, string>> = {};
+  const garcia = await family(FAMILIES.snapEligible);
+  const rivera = await family(FAMILIES.requests);
+  const studentOf = async (fam: { householdId: string; actor: { userId: string } }, plan: FamilyPlan): Promise<string> => {
+    const view = await households.getHousehold(fam.householdId, fam.actor);
+    const student = view.members.find((m) => m.kind === "student" && m.firstName === plan.student.firstName && m.lastName === plan.student.lastName);
+    if (!student) throw new Error(`${plan.student.firstName} ${plan.student.lastName} is not a student in the household`);
+    return student.id;
+  };
+  const families = {
+    garcia: { ...garcia, plan: FAMILIES.snapEligible, studentId: await studentOf(garcia, FAMILIES.snapEligible) },
+    rivera: { ...rivera, plan: FAMILIES.requests, studentId: await studentOf(rivera, FAMILIES.requests) },
+  };
+  type RequestFamily = (typeof families)[keyof typeof families];
+
+  /** The household's request with this description, if it was seeded on an earlier run. */
+  async function existingRequest(fam: RequestFamily, description: string): Promise<string | null> {
+    for (const summary of await requests.listFamilyRequests(fam.householdId, fam.actor, { mode: "test" })) {
+      const view = await requests.getFamilyRequest(summary.id, fam.actor);
+      if (view.description === description) return view.id;
+    }
+    return null;
+  }
+
+  /** The family finishes a new income check that its request opened (the same steps as /v/…). */
+  async function finishIncomeCheck(fam: RequestFamily, verificationId: string): Promise<void> {
+    await verifications.recordSharingConsent(verificationId, fam.actor, { locale: "en" });
+    await verifications.completeHousehold(verificationId, fam.actor, { custody: { livesInMultipleHouseholds: false } });
+    await upload(verificationId, fam.actor, "w2", await w2(fam.plan, WAGES_CENTS.requests, "SYN-W2-0501"), "w2-2025.pdf");
+    await verifications.signCertification(verificationId, fam.actor, { kind: "no_other_income", locale: "en" });
+    await verifications.submit(verificationId, fam.actor);
+  }
+
+  interface RequestPlan {
+    vendor: (typeof DEMO_VENDORS)[keyof typeof DEMO_VENDORS];
+    category: RequestCategory;
+    amountCents: number;
+    reference: string;
+    period?: { start: string; end: string };
+    alreadyPaid?: boolean;
+    chargedByStudentSchool?: boolean;
+  }
+
+  /** Draft → invoice (or receipt) → income check → statement → sent; then `after` takes it to its state. */
+  async function requestScenario(key: RequestScenarioKey, fam: RequestFamily, plan: RequestPlan, after?: (requestId: string) => Promise<void>): Promise<void> {
+    const description = REQUEST_SCENARIOS[key];
+    const found = await existingRequest(fam, description);
+    if (found) {
+      requestIds[key] = found;
+      skipped.push(`request ${key}`);
+      return;
+    }
+    const draft = await requests.createDraft(
+      {
+        householdId: fam.householdId,
+        studentMemberId: fam.studentId,
+        sgoOrgId: sgoA,
+        mode: "test",
+        vendor: { ...plan.vendor },
+        category: plan.category,
+        description,
+        amountCents: plan.amountCents,
+        servicePeriodStart: plan.period?.start ?? null,
+        servicePeriodEnd: plan.period?.end ?? null,
+        vendorReference: plan.reference,
+        alreadyPaid: plan.alreadyPaid ?? false,
+        chargedByStudentSchool: plan.chargedByStudentSchool ?? false,
+      },
+      fam.actor,
+    );
+    const student = `${fam.plan.student.firstName} ${fam.plan.student.lastName}`;
+    const pdf = await syntheticInvoicePdf({
+      vendorName: plan.vendor.name,
+      vendorAddress: `${plan.vendor.city}, TX (fictional)`,
+      invoiceNumber: plan.reference,
+      issuedOn: "2026-11-20",
+      billTo: `${fam.plan.owner.firstName} ${fam.plan.owner.lastName}`,
+      student,
+      lines: [{ description: description.replace(/ \(synthetic\)$/, ""), amountCents: plan.amountCents }],
+    });
+    const kind = plan.alreadyPaid ? "receipt" : "invoice";
+    await requests.addRequestDocument(draft.id, { kind, bytes: pdf, filename: `${kind}-${plan.reference.toLowerCase()}.pdf`, contentType: "application/pdf" }, fam.actor);
+    const attached = await requests.attachVerification(draft.id, fam.actor, { locale: "en" });
+    const shown = await requests.previewStatement(draft.id, fam.actor, "en");
+    await requests.submitRequest(draft.id, { locale: "en", shownSha256: shown.sha256 }, fam.actor);
+    if (attached.outcome === "started") await finishIncomeCheck(fam, attached.verificationId);
+    await drain();
+    if (after) await after(draft.id);
+    await drain();
+    requestIds[key] = draft.id;
+    const final = await requests.getFamilyRequest(draft.id, fam.actor);
+    created.push(`request ${key} → ${final.status}`);
+    say(`request ${key}: ${final.status}`);
+  }
+
+  const approve = (route: PaymentRoute) => async (id: string) => {
+    const detail = await requests.getRequestDetail(sgoA, id, reqReviewer);
+    await requests.approveRequest(sgoA, id, { amountCents: detail.request.amountCents, route }, reqReviewer);
+  };
+  const today = centralDateString(clockNow());
+
+  // First, so this family's income check is done through a request (and reused by its later ones).
+  await requestScenario("tutorNeedsDecision", families.rivera, { vendor: DEMO_VENDORS.tutor, category: "academic_tutoring", amountCents: 96_000, reference: "BPT-2027-0142", period: { start: "2027-01-11", end: "2027-05-21" } });
+  await requestScenario("closedSchool", families.garcia, { vendor: DEMO_VENDORS.school, category: "fees", amountCents: 35_000, reference: "PGA-LAB-2027", chargedByStudentSchool: true }, async (id) => {
+    await approve("school_direct")(id);
+    await disbursements.recordExternalPayment(sgoA, id, { method: "check", reference: "SYN-CHK-2001", paidOn: today, amountCents: 35_000 }, reqReviewer);
+  });
+  // The same school invoice again: duplicate detection flags it against the paid one.
+  await requestScenario("duplicateNeedsDecision", families.garcia, { vendor: DEMO_VENDORS.school, category: "fees", amountCents: 35_000, reference: "PGA-LAB-2027", chargedByStudentSchool: true });
+  await requestScenario("campNotSettled", families.rivera, { vendor: DEMO_VENDORS.camp, category: "other", amountCents: 45_000, reference: "HCSC-2027-W2", period: { start: "2027-06-14", end: "2027-06-18" } });
+  await requestScenario("waitingForVendor", families.rivera, { vendor: DEMO_VENDORS.reading, category: "academic_tutoring", amountCents: 72_000, reference: "LRC-3307", period: { start: "2027-01-12", end: "2027-03-26" } }, async (id) => {
+    const detail = await requests.getRequestDetail(sgoA, id, reqReviewer);
+    await vendors.setVendorApproval(sgoA, detail.vendor.id, "pre_approved", "SYNTHETIC: Texas reading-specialist certification and business registration checked for the demo.", reqReviewer);
+    await approve("vendor_direct")(id);
+    await disbursements.sendVendorPayLink(sgoA, id, {}, reqReviewer);
+  });
+  await requestScenario("cardReceiptDue", families.rivera, { vendor: DEMO_VENDORS.computers, category: "computer_technology", amountCents: 64_900, reference: "CCS-88412" }, async (id) => {
+    await approve("wallet_card")(id);
+    const card = await disbursements.issueCard(sgoA, id, {}, reqReviewer);
+    const captured = await disbursements.simulateCapture(sgoA, card.id, {}, reqReviewer);
+    if (captured.outcome !== "captured") throw new Error(`The sandbox card was declined: ${captured.reason}`);
+  });
+  await requestScenario("reimbursementReceipt", families.garcia, { vendor: DEMO_VENDORS.transit, category: "transportation", amountCents: 9_000, reference: "MTP-55120", alreadyPaid: true }, async (id) => {
+    await approve("family_reimbursement")(id);
+    const receipt = await syntheticInvoicePdf({
+      vendorName: DEMO_VENDORS.transit.name,
+      vendorAddress: "Houston, TX (fictional)",
+      invoiceNumber: "MTP-55120 (PAID)",
+      issuedOn: "2026-11-21",
+      billTo: `${FAMILIES.snapEligible.owner.firstName} ${FAMILIES.snapEligible.owner.lastName}`,
+      student: `${FAMILIES.snapEligible.student.firstName} ${FAMILIES.snapEligible.student.lastName}`,
+      lines: [{ description: "Student bus pass, spring term - paid by card", amountCents: 9_000 }],
+    });
+    await requests.submitReceipt(id, { bytes: receipt, filename: "bus-pass-receipt.pdf", contentType: "application/pdf", amountCents: 9_000 }, families.garcia.actor);
+  });
+  await requestScenario("declinedBlocked", families.garcia, { vendor: DEMO_VENDORS.riding, category: "other", amountCents: 220_000, reference: "PRS-0091" }, async (id) => {
+    await requests.declineRequest(sgoA, id, { reason: "Riding lessons are outside what our organization funds (synthetic demo decision)." }, reqReviewer);
+  });
+
+  // Lone Star's vendor decisions (each is recorded with who, when and the basis; recording the same one again is a no-op).
+  const decision = async (key: "waitingForVendor" | "declinedBlocked", status: "pre_approved" | "blocked", basis: string): Promise<string> => {
+    const detail = await requests.getRequestDetail(sgoA, requestIds[key]!, reqReviewer);
+    if (detail.vendor.approval?.status !== status) await vendors.setVendorApproval(sgoA, detail.vendor.id, status, basis, reqReviewer);
+    return detail.vendor.id;
+  };
+  const readingVendorId = await decision("waitingForVendor", "pre_approved", "SYNTHETIC: Texas reading-specialist certification and business registration checked for the demo.");
+  const blockedVendorId = await decision("declinedBlocked", "blocked", "SYNTHETIC: our board decided not to pay this provider (demo decision).");
+  const [payMail] = await email.listOutbox({ to: DEMO_VENDORS.reading.contactEmail, template: "vendor_pay_link", limit: 1 });
+  const vendorPayLinkUrl = payMail ? (email.extractLinks(payMail.text).find((l) => l.includes("/pay/")) ?? null) : null;
+
   await drain();
   listener?.close();
 
@@ -592,6 +861,9 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
     verifications: verificationIds as Record<ScenarioKey, string>,
     handoffBookingRef: HANDOFF_BOOKING_REF,
     handoffVerificationId,
+    requests: requestIds as Record<RequestScenarioKey, string>,
+    vendors: { preApprovedId: readingVendorId, blockedId: blockedVendorId },
+    vendorPayLinkUrl,
   };
   const dataDir = opts.dataDir ?? env().ECCA_DATA_DIR;
   mkdirSync(dataDir, { recursive: true });
@@ -633,6 +905,11 @@ appears in the development outbox at ${base}/dev/mail — no real email is ever 
   Second SGO (isolation)   ${DEMO_LOGINS.otherSgoOwner}
   Camp partner portal      ${DEMO_LOGINS.campOwner}  → ${base}/partner
   Donor                    ${DEMO_LOGINS.donor}            → ${base}/donor
+  Family (no requests yet) ${DEMO_LOGINS.applyFamily}     → ${base}/apply
+  Family with requests     ${DEMO_LOGINS.requestFamily}     → ${base}/family
+
+Purchase requests (any vendor): ${base}/sgo/requests  ·  vendors: ${base}/sgo/vendors${credentials.vendorPayLinkUrl ? `
+Vendor payment page (waiting for the vendor): ${credentials.vendorPayLinkUrl}` : ""}
 
 Public pages: ${base}/  ${base}/give  ${base}/demo/camp  ${base}/docs  ${base}/styleguide
 Sandbox API key and webhook secret: ${join(env().ECCA_DATA_DIR, CREDENTIALS_FILE)}${credentials.apiKey ? "" : " (created on an earlier run)"}`);

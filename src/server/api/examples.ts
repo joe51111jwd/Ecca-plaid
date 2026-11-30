@@ -17,6 +17,8 @@ import type {
   handoffCreatedSchema,
   handoffSchema,
   meSchema,
+  purchaseRequestEventDataSchema,
+  purchaseRequestSchema,
   verificationCreatedSchema,
   verificationSchema,
   webhookDeliverySchema,
@@ -241,4 +243,66 @@ export const EXAMPLE_ERROR: z.input<typeof errorSchema> = {
 
 export const EXAMPLE_EVIDENCE_NOT_READY: z.input<typeof errorSchema> = {
   error: { code: "conflict", message: "There is no evidence yet: this verification has not been decided.", details: { reason: "evidence_not_ready", status: "pending" }, request_id: "req_SYNTHETIC00000001" },
+};
+
+/** A SYNTHETIC purchase request approved for a direct payment to the vendor and paid. */
+export const EXAMPLE_PURCHASE_REQUEST: z.input<typeof purchaseRequestSchema> = {
+  id: "req_SYNTHETIC0000000000000A",
+  object: "purchase_request",
+  livemode: false,
+  status: "paid",
+  category: "academic_tutoring",
+  amount_usd: "1250.00",
+  approved_amount_usd: "1250.00",
+  paid_amount_usd: "1250.00",
+  route: "vendor_direct",
+  vendor: { id: "vnd_SYNTHETIC0000000000000A", name: "Synthetic Tutoring Co", website_host: "synthetic-tutoring.example.com" },
+  student_member_id: "hm_SYNTHETIC0000000000000A",
+  verification_id: "ver_SYNTHETIC0000000000000A",
+  award_id: "awd_SYNTHETIC0000000000000A",
+  vendor_reference: "INV-2027-0042",
+  service_period: { start: "2027-01-11", end: "2027-05-21" },
+  receipt: { required: false, due_at: null, accepted_usd: "0.00", overdue: false },
+  refund_due_usd: "0.00",
+  refunded_usd: "0.00",
+  decline_code: null,
+  created_at: "2026-11-30T15:40:00.000Z",
+  submitted_at: "2026-11-30T16:00:00.000Z",
+  decided_at: "2026-12-01T15:00:00.000Z",
+  paid_at: "2026-12-03T15:00:00.000Z",
+  closed_at: null,
+};
+
+/** The `data` of a SYNTHETIC request.submitted event (the request reached your review queue). */
+export const EXAMPLE_REQUEST_SUBMITTED_DATA: z.input<typeof purchaseRequestEventDataSchema> = {
+  id: "req_SYNTHETIC0000000000000A",
+  object: "purchase_request",
+  livemode: false,
+  status: "in_review",
+  category: "academic_tutoring",
+  amount_usd: "1250.00",
+  approved_amount_usd: null,
+  paid_amount_usd: null,
+  refund_due_usd: "0.00",
+  route: null,
+  verification_id: "ver_SYNTHETIC0000000000000A",
+  award_id: null,
+  vendor_id: "vnd_SYNTHETIC0000000000000A",
+  decline_code: null,
+  submitted_at: "2026-11-30T16:00:00.000Z",
+  decided_at: null,
+  paid_at: null,
+  closed_at: null,
+};
+
+/** The `data` of a SYNTHETIC request.paid event (a single-use card charged; the receipt is still due). */
+export const EXAMPLE_REQUEST_PAID_DATA: z.input<typeof purchaseRequestEventDataSchema> = {
+  ...EXAMPLE_REQUEST_SUBMITTED_DATA,
+  status: "paid",
+  approved_amount_usd: "1250.00",
+  paid_amount_usd: "1250.00",
+  route: "wallet_card",
+  award_id: "awd_SYNTHETIC0000000000000A",
+  decided_at: "2026-12-01T15:00:00.000Z",
+  paid_at: "2026-12-02T18:30:00.000Z",
 };

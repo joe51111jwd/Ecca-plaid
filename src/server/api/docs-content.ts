@@ -31,6 +31,12 @@ export const EVENT_CATALOGUE: Readonly<Record<EventType, EventDoc>> = Object.fre
   "handoff.declined": { receiver: "Business", when: "No scholarship for this booking (not eligible, or the SGO did not award).", data: "Handoff" },
   "handoff.expired": { receiver: "Business", when: "The hold window passed without an award.", data: "Handoff" },
   "handoff.completed": { receiver: "Business", when: "You confirmed the booking was completed with scholarship funds.", data: "Handoff" },
+  "request.submitted": { receiver: "SGO", when: "A family's purchase request reached your review queue (submitted, and the household's income check is eligible). Not an award.", data: "PurchaseRequestEventData" },
+  "request.approved": { receiver: "SGO", when: "Your organization approved a purchase request and offered the award that answers it.", data: "PurchaseRequestEventData" },
+  "request.declined": { receiver: "SGO", when: "A purchase request was declined: by your organization, or because the household did not meet the income requirement.", data: "PurchaseRequestEventData" },
+  "request.paid": { receiver: "SGO", when: "A payment for an approved purchase request settled: one your organization recorded from its own bank, or a simulated sandbox card or payout.", data: "PurchaseRequestEventData" },
+  "request.receipt_submitted": { receiver: "SGO", when: "A receipt was submitted for a purchase request and waits for your review.", data: "PurchaseRequestEventData" },
+  "request.closed": { receiver: "SGO", when: "A purchase request closed: paid, receipted as required and nothing left to return, or your organization withdrew its approval before payment.", data: "PurchaseRequestEventData" },
 });
 
 export const ERROR_CODE_DOCS: Readonly<Record<ErrorCode, { status: number; meaning: string }>> = Object.freeze({

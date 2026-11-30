@@ -6,7 +6,8 @@ import { placeOrder, saveCheckout, startCheckout } from "@/server/donations";
 import { createListedSgo, drainJobs as drainDonationJobs, paySandbox, singleFilerPatch } from "@/server/donations/test-support";
 import { emitEvent } from "@/server/events";
 import { makeBusiness, makeSgo, partner } from "@/server/handoffs/test-support";
-import { systemActor, updateSgoProfile } from "@/server/sgos";
+import { fakeVerification, inReview, makeTestFamily, type TestSgo } from "@/server/requests/test-support";
+import { systemActor, updateSgoProfile, updateSgoRequestPolicy } from "@/server/sgos";
 import { createEndpoint, setWebhookResolverForTests } from "@/server/webhooks";
 import { useTestDb } from "../../../tests/helpers/db";
 import { OPERATIONS, OPERATION_IDS, type OperationDefinition, type OperationId } from "./operations";
@@ -33,6 +34,7 @@ interface World {
   eventId: string;
   endpointId: string;
   handoffId: string;
+  requestId: string;
 }
 
 /** Valid bodies, so that a refusal can only come from isolation, never from validation. */
@@ -50,7 +52,7 @@ const BODIES: Partial<Record<OperationId, unknown>> = {
 function victimPath(op: OperationDefinition, w: World): string {
   if (!op.path.includes("{id}")) return op.path;
   const resource = op.path.split("/")[1];
-  const id = { verifications: w.verificationId, donations: w.donationId, events: w.eventId, webhook_endpoints: w.endpointId, handoffs: w.handoffId }[resource];
+  const id = { verifications: w.verificationId, donations: w.donationId, events: w.eventId, webhook_endpoints: w.endpointId, handoffs: w.handoffId, requests: w.requestId }[resource];
   if (!id) throw new Error(`No victim resource for ${op.path}`);
   return op.path.replace("{id}", id);
 }
@@ -104,7 +106,14 @@ describe("tenant and mode isolation matrix", () => {
     expect(handoff.status).toBe(201);
     w.handoffId = handoff.body.id;
 
-    for (const path of [`/verifications/${w.verificationId}`, `/handoffs/${w.handoffId}`, `/webhook_endpoints/${w.endpointId}`]) {
+    // A family's purchase request in A's review queue (SYNTHETIC family, vendor and amount).
+    await updateSgoRequestPolicy(a.orgId, { acceptsRequests: true }, systemActor("api isolation test"));
+    const family = await makeTestFamily("isolation-family@example.com");
+    const check = await fakeVerification(a.orgId, family);
+    await (await getDb()).update(schema.verifications).set({ externalRef: "REQUEST-CHECK" }).where(eq(schema.verifications.id, check.id));
+    w.requestId = (await inReview(family, { orgId: a.orgId } as TestSgo)).id;
+
+    for (const path of [`/requests/${w.requestId}`, `/verifications/${w.verificationId}`, `/handoffs/${w.handoffId}`, `/webhook_endpoints/${w.endpointId}`]) {
       ownerSnapshot[path] = (await callJson("GET", path, { key: path.startsWith("/handoffs") ? w.keys.cTest : w.keys.aTest })).body;
     }
   });
@@ -114,7 +123,7 @@ describe("tenant and mode isolation matrix", () => {
     setWebhookResolverForTests(null);
   });
 
-  const victimIds = () => [w.verificationId, w.liveVerificationId, w.donationId, w.eventId, w.handoffId];
+  const victimIds = () => [w.verificationId, w.liveVerificationId, w.donationId, w.eventId, w.handoffId, w.requestId];
   const ATTACKERS: KeyName[] = ["aLive", "bTest", "bLive", "cTest", "cLive"];
 
   it("covers every operation of the API", () => {
@@ -188,8 +197,9 @@ describe("tenant and mode isolation matrix", () => {
       expect(after, path).toEqual(before);
     }
     const aList = await callJson<{ data: Array<{ external_ref: string }> }>("GET", "/verifications?limit=100", { key: w.keys.aTest });
-    // VICTIM, plus the verification C's handoff opened at A (external_ref null); nothing an attacker created.
-    expect(aList.body.data.map((v) => v.external_ref ?? "(handoff)").sort()).toEqual(["(handoff)", "VICTIM"]);
+    // VICTIM, the purchase request's income check, and the verification C's handoff opened at A (external_ref null);
+    // nothing an attacker created.
+    expect(aList.body.data.map((v) => v.external_ref ?? "(handoff)").sort()).toEqual(["(handoff)", "REQUEST-CHECK", "VICTIM"]);
     const aLiveList = await callJson<{ data: Array<{ external_ref: string }> }>("GET", "/verifications?limit=100", { key: w.keys.aLive });
     // A's live key created ATTACKER in A's live mode; C's live key opened a live handoff verification at A.
     expect(aLiveList.body.data.map((v) => v.external_ref ?? "(handoff)").sort()).toEqual(["(handoff)", "ATTACKER", "VICTIM-LIVE"]);

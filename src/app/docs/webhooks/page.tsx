@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Callout, CodeBlock } from "@/components/ui";
 import { apiExamples, EVENT_CATALOGUE, NODE_WEBHOOK_HANDLER, NODE_WEBHOOK_VERIFIER } from "@/server/api";
 import { EVENT_TYPES } from "@/server/events";
@@ -64,7 +65,7 @@ export default function WebhooksPage() {
 
       <DocsSection id="payload" title="Payload">
         <p>
-          The body is the event: <C>id</C>, <C>type</C>, <C>created_at</C>, <C>mode</C> and <C>data</C> — the object the event is about, in the same shape the API returns.
+          The body is the event: <C>id</C>, <C>type</C>, <C>created_at</C>, <C>mode</C> and <C>data</C> — the object the event is about, in the same shape the API returns (<C>request.*</C> events carry a compact <Link href="/docs/requests#events">PurchaseRequestEventData</Link>).
         </p>
         <CodeBlock
           title="Request headers"

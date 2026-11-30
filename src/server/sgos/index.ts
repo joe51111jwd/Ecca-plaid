@@ -45,6 +45,16 @@ export {
 export { EIN_REQUIRED_FOR, LIST_CSV_COLUMNS, LIST_CSV_LIMITS, parseSgoListCsv, type ListCsvError, type ParsedListFile, type ParsedListRow } from "./list-csv";
 export { describeListing, isGiftableStatus, LIST_STATUS_COPY, type ListEntry, type ListStatus, type ListStatusResult } from "./list-status";
 export { getActiveListSource } from "./listing";
+export {
+  DEFAULT_RECEIPT_WINDOW_DAYS,
+  getSgoRequestPolicy,
+  MAX_REQUEST_NOTE_LENGTH,
+  RECEIPT_WINDOW_LIMITS,
+  requestPolicyOf,
+  updateSgoRequestPolicy,
+  type SgoRequestPolicy,
+  type SgoRequestPolicyPatch,
+} from "./request-policy";
 export { DIRECTORY_LIMITS, getPublicSgo, searchSgos, type PublicSgo, type SearchSgosInput } from "./directory";
 export { EIN_PATTERN, formatLongDate, isSandboxEin, nameKey, normalizeEin, SANDBOX_EIN_PREFIX } from "./identity";
 export { isUsStateCode, normalizeStateCode, stateDateString, stateName, US_STATE_CODES, US_STATES, type UsStateCode } from "./states";

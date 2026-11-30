@@ -100,6 +100,37 @@ downloads, verification detail reads, donor records and exports. Platform admins
 - The cron job endpoint requires `CRON_SECRET` and is closed in production without it
   (`src/app/api/internal/jobs/run/route.ts`). The development mailbox `/dev/mail` returns 404 in production.
 
+### Purchase requests, vendors and payments
+
+- **Request documents** (invoices, quotes, receipts, an SGO's proof of payment) go through the same upload checks and
+  encrypted object storage as verification documents (`putObject`, purpose `request_document`). Only the household's
+  adults and the receiving SGO's staff can open them; every SGO opening is audited (`getRequestDocument` in
+  `src/server/requests/sgo.ts`). Another household or another SGO gets "not found", in every mode
+  (`requireFamilyRequest`, `loadSgoRequest`; tested in `tests/e2e/requests.spec.ts`).
+- **What families type about a vendor** (name, website, email) is untrusted display text: cleaned to one line,
+  checked for control and bidirectional characters, never fetched (`src/server/vendors/normalize.ts`). Contact details
+  one family typed are never used to send another family's payment link without the SGO confirming the address
+  (`sendVendorPayLink`).
+- **Vendor payment links** carry a 256-bit token; only its SHA-256 is stored, the raw token exists only in the email
+  (sent as sensitive, so its body is redacted once a real provider delivered it), and it is never returned, logged or
+  audited. Unknown, used and expired links get the same answer, and the page is rate-limited per client address
+  (`VENDOR_LINK_RATE_LIMIT`). The page shows the minimum: the SGO's name, the amount, the student's name, the
+  reference and the expiry (`getVendorPayView` in `src/server/disbursements/pay-link.ts`).
+- **Vendor statements** (not related, the amount is the student's actual cost, excess goes back) are stored with their
+  exact words' version and SHA-256, who accepted, and the client address and user agent (`vendor_acceptances`).
+- **Card data is never stored.** A single-use card keeps brand, last four digits, expiry and the merchant lock; the
+  number and security code are shown once to an owner or admin (`CARD_REVEAL_ROLE`), every reveal is audited, and
+  nothing is written down (`revealCard`; tested in `src/server/disbursements/card.test.ts`). Passport holds no money.
+- **Fail closed:** cards and provider payouts run only on the sandbox provider, in test mode, outside production, and
+  not when `DISBURSEMENTS_PROVIDER=disabled` (`paymentPartnerAvailability`, `requireDisbursementProvider`).
+- **Roles:** reviewers and above decide and pay; viewers look; owners and admins reveal cards; only platform admins
+  verify, block or merge vendors platform-wide and set request fees.
+- **The API** exposes requests read-only to the SGO's own key, with ids, amounts, status and route only; never names,
+  descriptions, documents or income (`toApiRequest`).
+- **[Decision: counsel]** Whether a contracted card-issuing and payout partner changes Passport's position (money
+  transmission, program-manager agreements), and what the partner agreement must say about card data; no partner is
+  connected and Passport holds no funds today.
+
 ## 7. Email
 
 Sign-in emails are marked sensitive: with a real provider their bodies are replaced in the outbox table once sent

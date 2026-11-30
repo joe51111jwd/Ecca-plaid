@@ -51,6 +51,16 @@ export const ID_PREFIX = {
   invoice: "inv",
   invoiceLine: "inl",
   listEntry: "sle",
+  vendor: "vnd",
+  vendorApproval: "vap",
+  purchaseRequest: "req",
+  requestDocument: "rqd",
+  requestEvent: "rqe",
+  requestReceipt: "rcp",
+  requestRefund: "rrf",
+  disbursement: "dsb",
+  vendorPayLink: "vpl",
+  vendorAcceptance: "vac",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIX;

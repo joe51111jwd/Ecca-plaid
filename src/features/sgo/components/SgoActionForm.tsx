@@ -32,6 +32,7 @@ export interface SgoActionFormProps {
   layout?: "stack" | "inline";
   "aria-label"?: string;
   className?: string;
+  /** Only used by the confirm form (a plain submit); a form whose action is a function sends files without it. */
   encType?: "multipart/form-data";
   children?: ReactNode;
 }
@@ -126,7 +127,8 @@ export function SgoActionForm({
 
   if (!confirm) {
     return (
-      <Form ref={formRef} action={dispatch} className={classes} aria-label={rest["aria-label"]} encType={rest.encType}>
+      // No encType here: with a function action React encodes files itself and refuses an explicit encType.
+      <Form ref={formRef} action={dispatch} className={classes} aria-label={rest["aria-label"]}>
         {body}
       </Form>
     );

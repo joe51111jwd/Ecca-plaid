@@ -63,6 +63,9 @@ The schema is the contract: read `src/db/schema/*.ts` (each table and column is 
 - `donation.ts` donors, checkout_sessions, payments, donations, donor_numbers, acknowledgments,
   irs_reports, fee_ledger
 - `business.ts` business_profiles, partnerships, handoffs, business_invoices, business_invoice_lines
+- `request.ts` vendors, sgo_vendor_approvals, purchase_requests, request_documents, request_events,
+  request_receipts, request_refunds, disbursements, vendor_pay_links, vendor_acceptances (see "Purchase requests at
+  any vendor" below)
 
 Conventions: ids are prefixed random strings from `newId()`; timestamps are `timestamptz`; status-like
 columns are `text` typed with a TypeScript union (no Postgres enums); secrets are stored only as hashes
@@ -71,7 +74,8 @@ columns are `text` typed with a TypeScript union (no Postgres enums); secrets ar
 `mode` (`test` | `live`) separates sandbox data from real data everywhere.
 
 Never stored: full Social Security numbers (parsers redact to the last four digits at most), card
-numbers, bank credentials.
+numbers (a single-use card keeps its brand, last four digits and expiry only; the number is shown once to an owner or
+admin and never written down), bank credentials, and the raw token of a vendor payment link (only its SHA-256).
 
 ## Access control
 
@@ -120,6 +124,121 @@ Rules that must hold everywhere:
 4. Verification does not promise an award. An award is a separate, explicit SGO decision (`awards`).
 5. Shared custody is never guessed: unclear answers create a review task.
 
+## Purchase requests at any vendor
+
+A family asks a scholarship organization (SGO) to pay for a school, tutor or program, including one that has never
+heard of Passport: nothing is needed on the vendor's side. Services: `src/server/requests` (the request and its
+receipts), `src/server/vendors` (the vendor directory and each SGO's decisions about vendors),
+`src/server/disbursements` (payments). Screens: `/apply` and `/family/requests` (family), `/sgo/requests`,
+`/sgo/requests/payments` and `/sgo/vendors` (SGO), `/pay/{token}` (vendor), `/admin/vendors` (platform). API:
+`GET /api/v1/requests` and `GET /api/v1/requests/{id}` (read-only; ids, amounts, status and route only).
+
+The rules it rests on are in `docs/reference/money-movement/01-rules.md` (facts F1 to F18, quoting Prop. Reg.
+1.25F-1(a)(13) and 1.25F-3(c)(5)) and `docs/reference/sgo-verification-rules.md` F71 to F77. They are **proposed
+rules (REG-117199-25), not final** (F17). The product is designed to the proposed definition of a qualified digital
+wallet (F1: families submit purchase requests, approved expenses are tracked, and the controls are pre-approved
+vendors paid directly or timely receipts). Nothing in the product says Passport *is* a qualified digital wallet or
+that using it satisfies a rule.
+
+### Data model
+
+- `vendors` — a provider as families named it (name, kind, website host parsed and never fetched, contact), mode-scoped.
+  `status`: `new` (named by a family, nobody checked it), `verified` (a platform admin checked it, or the vendor
+  accepted the refund terms in its own words on a payment link), `blocked` (platform-wide). Duplicates are merged by a
+  platform admin (`merged_into_id`); a business account can claim a vendor.
+- `sgo_vendor_approvals` — one SGO's own decision about a vendor: `pre_approved` (it verified the vendor as an
+  appropriate provider), `blocked` (it will not pay it) or `none`, with the basis in the staff member's words, who and
+  when. Another SGO never sees it.
+- `purchase_requests` — household, student, SGO, vendor, mode, category, description, amount (the vendor's actual price
+  for this student), service period, vendor reference, `already_paid`, `charged_by_student_school`, the linked income
+  check (`verification_id`), the family's statement consent, the decision (approved amount, route, acknowledgements
+  of duplicate and related-party signals, decline reason), the award it created, payment and receipt totals, the
+  receipt window and any excess returned.
+- `request_documents` — invoices, quotes and receipts (objects in storage, SHA-256, who uploaded); `payment_proof` for
+  an SGO's own check image. `request_events` — the request's timeline. `request_receipts` (submitted, accepted for an
+  amount, or rejected with a reason) and `request_refunds` (excess the vendor or family returned to the SGO).
+- `disbursements` — one payment attempt: method (`recorded_check` | `recorded_ach` | `recorded_other` |
+  `vendor_payout` | `wallet_card`), provider (`recorded` | `sandbox`), status (`pending`, `awaiting_vendor`, `issued`,
+  `processing`, `settled`, `failed`, `canceled`, `returned`), amounts, fee terms frozen at creation, card brand/last
+  four/expiry and merchant lock (never the number).
+- `vendor_pay_links` (token hash, sent to, expiry, single use) and `vendor_acceptances` (the vendor's exact words, their
+  version and SHA-256, who accepted, from where, the payout chosen).
+
+### Request lifecycle
+
+```
+draft ──▶ submitted ──▶ in_review ⇄ more_info
+  │           │             ├──▶ approved ──▶ paid ──▶ closed          (closed: completed)
+  │           │             │       └──────────────────▶ closed        (approval withdrawn before payment)
+  │           ├──▶ declined (the household is not income-eligible)
+  │           │             └──▶ declined (the SGO, with a reason shown to the family)
+  ├──▶ expired (stale draft)            more_info ──▶ expired (unanswered)
+  └──▶ canceled ◀── submitted, in_review, more_info (the family before approval, or a deletion request)
+```
+
+`src/server/requests/state.ts` is the only place a status changes. Income is checked once: `attachVerification`
+links an eligible, unexpired check the household already has with that SGO; otherwise it offers the passport reuse of
+an eligible result with another SGO (new consent with exact words), or opens a new check for the request. A sent
+request waits in `submitted` until its check is eligible (`request.verification_updated` moves it to `in_review`). An
+approval is always the SGO's explicit decision and creates the award (`awards.offerAward`) in the same transaction;
+the approved amount can never exceed the amount requested (no markup).
+
+### Payment routes
+
+Each route is named in code exactly as below, and `evaluateRoutes` shows the reviewer why a route is or is not offered.
+
+| Route | Rests on | What the code enforces |
+| --- | --- | --- |
+| `family_reimbursement` | F6 | Only when the family already paid. Before the SGO records the payment: a receipt accepted for at least the amount (proving payment and qualification) and the staff member's duplicate-check statement (`DUPLICATE_CHECK_STATEMENT`, recorded with who, when, version and hash). The receipt window starts at approval. |
+| `school_direct` | F7 | Mandatory for charges by the student's own school (the family's answer, or the SGO's determination), and only for them. Paid by the SGO's recorded payment or a vendor payment link; the school accepts in its own words that it returns any excess. |
+| `vendor_direct` | F8 | Only after this SGO pre-approved the vendor (its own check, with the basis) or the vendor accepted the refund terms in a payment link from this SGO. The vendor states it is not related to the student, the amount is its actual price, and it returns any excess. Related-party signals must be acknowledged at approval. |
+| `wallet_card` | F1, F9 | A single-use card whose cardholder is the SGO (never the family), limited to the approved amount and locked to the vendor's name and website host, valid `WALLET_CARD_VALID_DAYS`. A timely receipt is always required after the charge. Sandbox only: fails closed in live mode and production. |
+
+Every route: duplicate signals (same student and vendor; same reference, overlapping period or same amount within
+`DUPLICATE_AMOUNT_WINDOW_DAYS`; F71) must be acknowledged before approval, and the reimbursement guard re-checks them
+before paying. Anything paid above the receipted cost shows as a refund due until the SGO records its return (F7, F8,
+F10). The SGO always sees who is paid, by which route and every fee (F15, F16); a vendor may never learn the family's
+income, and the vendor's page shows only the SGO's name, the amount, the student's name, the reference and the expiry.
+
+Passport holds no money. A payment is either one the SGO made from its own bank and records (`recordExternalPayment`:
+check, ACH or other; every mode; the real path today) or a simulated sandbox card or payout through the
+`DisbursementProvider` interface. Card issuing and vendor payouts need a contracted partner that brings a bank; only
+the interface and the sandbox exist, and they fail closed for live requests, in production, and when
+`DISBURSEMENTS_PROVIDER=disabled`. In the sandbox, `simulateCapture` and `simulateDecline` stand in for the vendor
+charging a card, and `simulatePayoutSettle` / `simulatePayoutReturn` make a payout on its way arrive now or come back.
+
+### Categories
+
+Expense categories come only from the words of section 530(b)(3)(A) (sgo-verification-rules.md F75), each tied to its
+clause (`src/server/requests/categories.ts`). Anything else is `other: the organization decides`. Which expenses
+qualify is not settled (F18) and camps and other out-of-school programs are not addressed, so `other` and any vendor of
+kind `program` carry the "not settled in the proposed rules" caution (`EXPENSE_NOT_SETTLED`). An SGO may limit the
+categories it takes.
+
+### Policy constants (the sources are silent)
+
+Each is a named constant marked POLICY in code, or a recorded attestation:
+
+- What "timely" means for receipts: `DEFAULT_RECEIPT_WINDOW_DAYS` (30) unless the SGO sets its own window
+  (`src/server/sgos/request-policy.ts`); reminders `RECEIPT_REMINDER_SCHEDULE` (7 days and 1 day before the end).
+- How a vendor is "verified": the SGO's own pre-approval with its basis in its own words (`setVendorApproval`), or the
+  vendor's acceptance of the refund terms on a payment link (exact words, version and SHA-256 recorded). A platform
+  admin can also mark a vendor verified or blocked platform-wide.
+- How the refund duty is imposed (F10): the vendor's statement on the payment link (`vendor_payment_terms` copy),
+  and for the family the purchase-request statement; returns are recorded with `recordRefund`.
+- `DRAFT_EXPIRY_DAYS` (60), `MORE_INFO_RESPONSE_DAYS` (30), `DUPLICATE_AMOUNT_WINDOW_DAYS` (120),
+  `MAX_REQUEST_CENTS` ($100,000), `VENDOR_PAY_LINK_DAYS` (14), `WALLET_CARD_VALID_DAYS` (14),
+  `SANDBOX_PAYOUT_SETTLE_MS` (standard 2 days, instant 1 minute), roles `REQUEST_DECIDER_ROLE` and `PAYMENT_ROLE`
+  (reviewer), `CARD_REVEAL_ROLE` (admin), and the length limits in each module's `policy.ts`.
+
+### Fees
+
+Request fees are the platform setting `requests.fees`, gated like `fees.structure`: it defaults to `none` and changes
+only with counsel's memo reference and date. Structures: `none`; `sgo_invoiced` (accrued to the fee ledger when a
+payment settles, for the SGO to pay from administrative funds); `vendor_instant_payout` (only when the vendor itself
+ticks the instant payout after seeing the dollar figure; the standard payout never has a fee). A fee is never charged
+to the family and is always shown to the SGO. Invoicing SGOs for accrued request fees is not built yet.
+
 ## Engine contracts (pure functions)
 
 - `src/engine/ami` — `getThreshold({ countyFips, householdSize, capPct?, table? })` returns
@@ -166,6 +285,8 @@ Rules that must hold everywhere:
 - Family-side fees do not exist. The business (camp, school, vendor) is invoiced for the success fee on
   its own account. The fee is never taken from the family and never netted from scholarship funds.
 - Checkout is for individuals only.
+- Purchase requests: no markup (the approved amount is at most the vendor's price for that student), Passport holds no
+  money, request fees default to none and are never charged to the family (see "Purchase requests at any vendor").
 
 ## Copy rules (legal accuracy)
 
@@ -189,7 +310,9 @@ backoff, and records every attempt. Event types: `verification.started`, `verifi
 `verification.needs_review`, `verification.decided`, `verification.expired`, `verification.canceled`,
 `donation.succeeded`, `donation.refunded`, `acknowledgment.issued`, `handoff.started`, `handoff.held`,
 `handoff.eligible`, `handoff.awarded`, `handoff.declined`, `handoff.expired`, `handoff.completed`,
-`award.offered`.
+`award.offered`, `request.submitted`, `request.approved`, `request.declined`, `request.paid`,
+`request.receipt_submitted`, `request.closed`. Request events carry ids, amounts, status and route only
+(`toRequestWebhookPayload`); names, descriptions and documents stay in the dashboard.
 
 ## Jobs
 
@@ -198,7 +321,10 @@ per domain in `src/server/<domain>/jobs.ts` and collected in `src/server/jobs/re
 exactly one handler; cross-domain reactions use purpose-specific job types (for example the payments
 service enqueues `donation.payment_updated` or `invoice.payment_updated` depending on what was paid). Recurring
 work (`retention.purge`, `handoff.expire_holds`, `verification.expire`, `acknowledgment.annual`,
-`webhook.retry`) is scheduled by `scheduleRecurring()`.
+`webhook.retry`, and hourly `request.expire`, `request.receipt_reminders` and `disbursement.sweep`) is scheduled by
+`scheduleRecurring()`. Purchase requests also use `request.verification_updated` { requestId, verificationId } (queued
+by the verifications service when a linked check changes) and `disbursement.sync` { disbursementId } (scheduled for
+when a payout is expected to settle).
 
 ## Testing
 

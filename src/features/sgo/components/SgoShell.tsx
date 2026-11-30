@@ -14,7 +14,7 @@ export interface SgoShellProps {
   roleLabel: string;
   mode: Mode;
   liveAvailable: boolean;
-  counts: { reviewCount: number; partnerRequests: number };
+  counts: { reviewCount: number; partnerRequests: number; requestCount?: number };
   setModeAction: (formData: FormData) => void | Promise<void>;
   signOutAction: (formData: FormData) => void | Promise<void>;
   children: ReactNode;

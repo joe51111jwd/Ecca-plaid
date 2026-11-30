@@ -6,8 +6,15 @@ import type { MemberRole, VendorType } from "@/db/schema";
  * and proposed-rule content is labeled as proposed.
  */
 
-export type AwardPaymentMethod = "direct_to_vendor" | "qualified_digital_wallet" | "other";
+export type AwardPaymentMethod = "direct_to_vendor" | "qualified_digital_wallet" | "reimbursement" | "other";
+/** Methods an SGO may choose for a standalone or booking award. */
 export const AWARD_PAYMENT_METHODS: readonly AwardPaymentMethod[] = ["direct_to_vendor", "qualified_digital_wallet", "other"];
+/**
+ * Methods an award answering a family purchase request may carry. "reimbursement" (a receipt-backed qualified
+ * reimbursement to the family, proposed Reg. 1.25F-3(c)(5)(ii)) exists only there: the request records the receipt
+ * and the duplicate check that the route needs.
+ */
+export const REQUEST_AWARD_PAYMENT_METHODS: readonly AwardPaymentMethod[] = ["direct_to_vendor", "qualified_digital_wallet", "reimbursement"];
 
 /** POLICY: the least SGO role that may offer, decline or change an award (reviewers decide; viewers only look). */
 export const AWARD_DECIDER_ROLE: MemberRole = "reviewer";

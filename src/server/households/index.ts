@@ -36,7 +36,7 @@ export {
 } from "./members";
 export { FAMILY_HOME_PATH, INVITE_LIMITS, inviteAdult, type InviteAdultInput, type InviteAdultResult } from "./invites";
 export { getHouseholdSnapshot, type HouseholdSnapshot, type SnapshotGap, type SnapshotMember, type SnapshotOptions } from "./snapshot";
-export { DELETION_REQUEST_PURGE_REASON, exportHouseholdData, HOUSEHOLD_EXPORT_FORMAT, processDeletionRequest, type DeletionReport, type HouseholdExport } from "./privacy";
+export { DELETION_REQUEST_CANCEL_REASON, DELETION_REQUEST_PURGE_REASON, exportHouseholdData, HOUSEHOLD_EXPORT_FORMAT, processDeletionRequest, type DeletionReport, type HouseholdExport } from "./privacy";
 export {
   ADULT_MIN_AGE_YEARS,
   ageOn,

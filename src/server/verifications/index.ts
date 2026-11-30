@@ -13,6 +13,8 @@
  *    getDocumentForReview, assignReview, saveReviewerExtraction, addReviewerIncomeItem, removeReviewerIncomeItem,
  *    rerunDecision, resolveReview, requestMoreInfo.
  *  - Passport: findReusableResult, previewPassportConsent, reuseResult.
+ *  - Family purchase requests: notifyRequestsOfProgress queues "request.verification_updated" (handled by
+ *    src/server/requests) on submission, on needs_review and once a decision's evidence exists.
  *  - Family screens: getFamilyView.
  *  - SGO email preferences: getSgoNotificationSettings, setSgoNotificationSettings, buildSgoNotificationEmail.
  *  - Jobs (jobs.ts): "document.extract", "verification.decide", "evidence.generate"; recurring "retention.purge"
@@ -56,6 +58,7 @@ export {
 export { submit, VERIFICATION_DECIDE_JOB } from "./submit";
 export { AGE_BAND_DOB_PURPOSE, assembleDecisionInput, decideVerificationJob, EVIDENCE_GENERATE_JOB, RERUN_REQUESTED_EVENT } from "./decide";
 export { assembleEvidenceInput, generateEvidenceJob, HANDOFF_VERIFICATION_UPDATED_JOB } from "./evidence";
+export { notifyRequestsOfProgress, REQUEST_VERIFICATION_UPDATED_JOB } from "./request-sync";
 export { extractDocumentJob, type ExtractOptions } from "./extract";
 export {
   cancelVerification,

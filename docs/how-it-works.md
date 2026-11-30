@@ -76,6 +76,64 @@ spot held, eligible, awarded, declined, expired, completed — never income, doc
 When the SGO awards and the booking is completed, the camp's success fee accrues on the camp's own monthly invoice.
 The family never pays; the fee is never taken from scholarship funds.
 
+### At any school, tutor or program: a purchase request
+
+A family does not need a camp that installed a button, or a link from an SGO. It can ask a scholarship organization
+to pay for something at **any** school, tutor or program, even one that has never heard of Passport ("just like
+Plaid": nothing is needed on the provider's side). The SGO always decides; a request is never a promise of a
+scholarship, and the family never pays a fee. The payment routes it uses are in the **proposed** rules
+(REG-117199-25), which are not final; Passport is designed to the proposed definition of a qualified digital wallet
+(families submit purchase requests, approved expenses are tracked, and providers are either pre-approved and paid
+directly or receipts come in on time). It does not claim to be one, or that using it satisfies a rule.
+
+1. **The family opens `/apply`**, from the home page or from a link a provider put on its own page
+   (`/apply?vendor=…&url=…&amount=…&ref=…`, filled in for the family to check; the website is never opened). It signs in
+   with an emailed code, picks the student (or adds one), and names the provider: name, kind, website and a billing
+   email. The provider is stored as "named by a family"; nobody has checked it yet.
+2. **The expense.** What it is, the provider's actual price for this student (no markup), the dates and invoice
+   number, and whether the family already paid or the student's own school charges it. The kinds of expense are the
+   words of section 530(b)(3)(A); anything else is "Other: the organization decides". Which expenses qualify is not
+   settled, and camps and other out-of-school programs are not addressed, so those carry a "not settled" caution.
+3. **The organization.** The SGOs that take requests from the family's State, with a note from each. The family adds
+   its address first if it has none.
+4. **The invoice or quote** (or the receipt, if it already paid), as a PDF or photo.
+5. **Income, once.** An eligible check the household already has with that SGO is used again; an eligible result with
+   another SGO can be shared with a fresh permission (the passport); otherwise the family does the usual income check.
+6. **The statement and send.** The family signs, in exact words: the expense is for this student and matches the
+   invoice; the provider is not related to the family; no other payments add up to more than the cost; any excess
+   goes back to the SGO; the SGO decides. The request reaches the SGO's queue once the income check is eligible.
+
+**What the SGO sees** (`/sgo/requests`): everything. The student, the family, the provider as typed, the invoice
+(every opening is audited), the income check, a duplicate check (the same student and provider with the same invoice
+number, overlapping dates or the same amount within 120 days, at this SGO, and, without names, at others), any sign
+the provider may be related to the family, and which payment routes the proposed rules allow here and why. The
+reviewer approves an amount no higher than the price and a route, asks the family for more, or declines with a reason
+the family reads. Approving creates the award in the same step. Every fee, payment and receipt stays on the request
+and in the payments ledger (`/sgo/requests/payments`, with a CSV for the auditor).
+
+**How the provider gets paid.** Passport never holds money. Four routes, named as the proposed rules describe them:
+
+- **Pay the school directly** (`school_direct`) — required for charges by the student's own school.
+- **Pay the vendor directly** (`vendor_direct`) — only after the SGO records its own check of the provider (with the
+  basis in its own words), or after the provider accepted the refund terms on a payment link from that SGO.
+- **Reimburse the family** (`family_reimbursement`) — only when the family already paid, and only after the SGO accepts
+  a receipt for the amount and confirms it ran its duplicate check.
+- **Single-use card** (`wallet_card`) — a card held by the SGO (never the family), for the exact amount and only at that
+  provider; the family then uploads the receipt.
+
+For the direct routes the SGO either records the check or ACH it sent from its own bank, or emails the provider a
+single-use **payment link** (`/pay/{token}`). The provider needs no account: it sees the SGO's name, the amount, the
+student's name and its own invoice number (nothing about income), states in its own words that it is not related to
+the student, that the amount is its real price, and that it returns any excess, and chooses a payout. A provider that
+wants families to find scholarships at its checkout can open a business account; that is optional and separate.
+
+**What is simulated.** Recorded payments are real records of the SGO's own bank payments. Cards and provider payouts
+need a card-issuing and payout partner that brings a bank, which is not contracted: they exist only as a sandbox (no
+money moves), clearly labeled, and refuse to run in live mode or production. In the sandbox the SGO can simulate the
+provider charging a card and make a payout on its way arrive now. Request fees are set to **none**; any other fee
+structure needs counsel's memo, is always shown to the SGO, is never charged to the family, and never reduces what a
+provider is owed unless the provider itself chooses an instant payout. Billing SGOs for request fees is not built.
+
 ## One donor's gift, in order
 
 1. **Find the SGO** at `/give`. Only organizations on the list can be chosen; until the IRS publishes its list, the
@@ -132,6 +190,9 @@ The family never pays; the fee is never taken from scholarship funds.
 | Unique donor numbers | Sandbox numbers labeled not valid for filing | **IRS SGO portal registration** by each SGO |
 | SGO list | Fictional sandbox list (refused in production) | The state lists (due February 15, 2027) / IRS list |
 | Document reading | Text-layer parsers; photos to people; optional model reading | Verified layouts for more letter formats (TF0001 and others stay in human review until verified) |
+| Purchase requests: cards and provider payouts | Provider interface and a sandbox (no money moves); fails closed in live mode and production; recorded payments are real | **A card-issuing and payout partner that brings a bank** |
+| Purchase-request fees | Two structures coded; locked at "none"; invoicing SGOs for them not built | **Counsel's memo** on request fees, then SGO invoicing |
+| Which expenses qualify | Categories from the words of section 530(b)(3)(A); "other" and camps carry a "not settled" caution; the SGO decides | Treasury's guidance under section 530; counsel |
 
 ## Where each spec section lives
 
@@ -153,6 +214,7 @@ The family never pays; the fee is never taken from scholarship funds.
 | Piece 2 — upload or auto-submit | `/v/{token}/path`, `/upload`, rail screens | `src/server/verifications/documents.ts`, `src/server/rails` |
 | Piece 2 — point-of-booking handoff | `/demo/camp`, `/h/{token}`, `/embed/handoff`, `/partner` | `src/server/handoffs`, `src/server/businesses`, `src/features/handoff` |
 | Piece 2 — passport reuse | Family screens; `passport` in the API | `src/server/verifications/passport.ts` |
+| Purchase requests at any vendor | `/apply`, `/family/requests`, `/sgo/requests`, `/sgo/vendors`, `/pay/{token}`, `/admin/vendors`; `GET /api/v1/requests` | `src/server/requests`, `src/server/vendors`, `src/server/disbursements`, `src/features/requests`, `tests/e2e/requests.spec.ts` |
 | Piece 3 — Texas income engine (254 counties, HUD ingest) | `/admin/income-limits` | `src/engine/ami`, `src/engine/geo`, `data/ami`, `scripts/ami-ingest.ts` |
 | Piece 3 — what the engine computes; methods in v1 | Verification page "Decision" | `src/engine/income`, `src/engine/decision`, `src/server/verifications/decide.ts` |
 | Piece 3 — evidence file generation | "Evidence pack" links | `src/engine/evidence`, `src/server/verifications/evidence.ts`, `scripts/verify-evidence.ts` |
@@ -166,4 +228,5 @@ The family never pays; the fee is never taken from scholarship funds.
 ## Seeing it yourself
 
 `README.md` has the three commands and the demo sign-ins; `docs/demo/passport-walkthrough.mp4` is the recorded
-walkthrough and `docs/demo/walkthrough-script.md` the same video as text.
+walkthrough and `docs/demo/walkthrough-script.md` the same video as text. Chapter 6, "Apply at any vendor", is also on
+its own in `docs/demo/any-vendor.mp4`.

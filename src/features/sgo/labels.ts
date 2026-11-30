@@ -47,6 +47,7 @@ export const APPROVAL_STATUS_LABELS: Readonly<Record<string, string>> = Object.f
 export const PAYMENT_METHOD_LABELS: Readonly<Record<string, string>> = Object.freeze({
   direct_to_vendor: "Paid directly to the school or vendor",
   qualified_digital_wallet: "Qualified digital wallet",
+  reimbursement: "Reimbursement to the family against a receipt",
   other: "Other (your own procedure)",
 });
 

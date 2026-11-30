@@ -84,6 +84,7 @@ const PURPOSES: Record<ObjectPurpose, true> = {
   irs_report: true,
   export: true,
   invoice_pdf: true,
+  request_document: true,
 };
 export const OBJECT_PURPOSES = Object.keys(PURPOSES) as ObjectPurpose[];
 

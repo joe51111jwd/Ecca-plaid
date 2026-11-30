@@ -39,6 +39,7 @@ import { readStoredExtraction } from "./documents";
 import { mapDocument, toHouseholdMembers, type MappedDocument, type RosterMember } from "./evidence-mapping";
 import { loadVerificationRow, recordVerificationEvent, type DocumentRow, type VerificationRow } from "./internal";
 import { notifyHandoffOfProgress } from "./handoff-sync";
+import { notifyRequestsOfProgress } from "./request-sync";
 import { queueAndSend } from "./mail";
 import { notifySgo } from "./notifications";
 import { DECIDE_WAIT, FAMILY_VERIFICATION_PATH } from "./policy";
@@ -347,6 +348,7 @@ export async function decideVerificationJob(verificationId: string, opts: { wait
       }
       await recordVerificationEvent(tx, v.id, task.created ? "review.requested" : "review.updated", { type: "system", id: null }, { reviewTaskId: task.taskId, reviewersNotified: notified });
       await notifyHandoffOfProgress(tx, updated);
+      await notifyRequestsOfProgress(tx, updated, "progress");
     } else {
       await emailFamily(tx, updated, decision, "more_information");
     }

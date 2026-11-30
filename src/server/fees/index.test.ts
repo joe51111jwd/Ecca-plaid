@@ -6,7 +6,7 @@ import { parseCsv } from "@/lib/csv";
 import { AppError } from "@/lib/errors";
 import { newId } from "@/lib/ids";
 import { useTestDb } from "../../../tests/helpers/db";
-import { accrueDonationFees, listFeeLedger, listFeesForDonations, sgoFeeStatement, voidDonationFees, type FeeAccrualDonation } from "./index";
+import { accrueDisbursementFees, accrueDonationFees, listFeeLedger, listFeesForDisbursements, listFeesForDonations, sgoFeeStatement, voidDonationFees, type DisbursementFeeAccrual, type FeeAccrualDonation } from "./index";
 
 /* Synthetic organizations and amounts. */
 
@@ -44,6 +44,44 @@ describe("fee ledger", () => {
     otherOrgId = await org("Other Synthetic Fund");
   });
   afterEach(() => setTestNow(null));
+
+  describe("accrueDisbursementFees (purchase-request payments)", () => {
+    function payment(overrides: Partial<DisbursementFeeAccrual> = {}): DisbursementFeeAccrual {
+      return { disbursementId: newId("disbursement"), sgoOrgId: orgId, vendorPayerOrgId: null, mode: "test", settledAmountCents: 125_000, feeStructure: "none", sgoFeeBps: 0, vendorFeeBps: 0, vendorFeeCents: 0, ...overrides };
+    }
+
+    it("writes nothing under none", async () => {
+      expect(await accrueDisbursementFees(payment())).toEqual([]);
+      expect(await accrueDisbursementFees(payment({ sgoFeeBps: 250 }))).toEqual([]);
+    });
+
+    it("sgo_invoiced: the SGO owes bps of the settled amount (rounded half up), once, however often it is retried", async () => {
+      const p = payment({ feeStructure: "sgo_invoiced", sgoFeeBps: 125, settledAmountCents: 100_002 });
+      const first = await accrueDisbursementFees(p);
+      const again = await accrueDisbursementFees(p);
+      expect(first).toHaveLength(1);
+      expect(again.map((r) => r.id)).toEqual(first.map((r) => r.id));
+      // 100_002 * 125 / 10_000 = 1_250.025 → 1_250
+      expect(first[0]).toMatchObject({ kind: "request_sgo_fee", payerOrgId: orgId, amountCents: 1_250, feeBps: 125, baseCents: 100_002, status: "accrued", disbursementId: p.disbursementId });
+      expect(await listFeesForDisbursements([p.disbursementId])).toHaveLength(1);
+      expect((await listFeeLedger(orgId, { mode: "test", kind: "request_sgo_fee" })).items).toHaveLength(1);
+      expect((await listFeeLedger(otherOrgId, { mode: "test", kind: "request_sgo_fee" })).items).toHaveLength(0);
+    });
+
+    it("vendor_instant_payout: records exactly the fee the vendor chose, payer the vendor's business or none", async () => {
+      const p = payment({ feeStructure: "vendor_instant_payout", vendorFeeBps: 100, vendorFeeCents: 1_250 });
+      const [row] = await accrueDisbursementFees(p);
+      expect(row).toMatchObject({ kind: "vendor_instant_payout_fee", payerOrgId: null, amountCents: 1_250, feeBps: 100 });
+      expect(await accrueDisbursementFees(payment({ feeStructure: "vendor_instant_payout", vendorFeeBps: 100, vendorFeeCents: 0 }))).toEqual([]);
+    });
+
+    it("refuses a vendor fee under another structure, a fee above the payment, and malformed input", async () => {
+      await expect(accrueDisbursementFees(payment({ feeStructure: "sgo_invoiced", vendorFeeCents: 10 }))).rejects.toBeInstanceOf(AppError);
+      await expect(accrueDisbursementFees(payment({ feeStructure: "vendor_instant_payout", vendorFeeCents: 200_000 }))).rejects.toBeInstanceOf(AppError);
+      await expect(accrueDisbursementFees(payment({ settledAmountCents: -1 }))).rejects.toBeInstanceOf(AppError);
+      await expect(accrueDisbursementFees(payment({ sgoFeeBps: 1.5 }))).rejects.toBeInstanceOf(AppError);
+    });
+  });
 
   describe("accrueDonationFees", () => {
     it("writes nothing and returns nothing while the structure is none", async () => {

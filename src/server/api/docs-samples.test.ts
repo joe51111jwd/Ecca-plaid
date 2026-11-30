@@ -7,6 +7,8 @@ import { GET as jwksRoute } from "@/app/.well-known/jwks.json/route";
 import { EMBED_MESSAGE_SOURCE } from "@/components/layout/embed-frame";
 import { setTestNow } from "@/lib/clock";
 import { makeBusiness, makeSgo, partner } from "@/server/handoffs/test-support";
+import { fakeVerification, inReview, makeTestFamily, type TestSgo } from "@/server/requests/test-support";
+import { systemActor, updateSgoRequestPolicy } from "@/server/sgos";
 import { buildSignedRequest, checkWebhookSignature, setWebhookResolverForTests, verifyWebhookSignature } from "@/server/webhooks";
 import { generateWebhookSecret } from "@/server/webhooks/signing";
 import { EXIT, runVerifyEvidence } from "../../../scripts/verify-evidence";
@@ -151,6 +153,19 @@ describe("HTTP samples run against the route handlers", () => {
     const parsed = parseCurl(curlLine);
     writeFileSync(join(dir, parsed.output!), await jwksRoute(new Request(parsed.url)).text());
     expect(await runVerifyEvidence(evidenceCliArgs(EVIDENCE_VERIFY_OFFLINE_COMMAND, TEST_ORIGIN), { ...io, fetch: async () => Promise.reject(new Error("offline")) })).toBe(EXIT.pass);
+  });
+
+  it("runs the purchase request samples: list the requests waiting for a decision, read one", async () => {
+    // SYNTHETIC: this organization takes requests; a family's request reaches its queue.
+    await updateSgoRequestPolicy(sgoOrg, { acceptsRequests: true }, systemActor("docs samples fixture"));
+    const family = await makeTestFamily("docs-samples-family@example.com");
+    await fakeVerification(sgoOrg, family);
+    const sent = await inReview(family, { orgId: sgoOrg } as TestSgo);
+    vars.request_id = sent.id;
+    const list = (await (await run("listRequests")).json()) as { data: Array<{ id: string }> };
+    expect(list.data.map((r) => r.id)).toEqual([sent.id]);
+    const one = (await (await run("getRequest")).json()) as { id: string; status: string };
+    expect(one).toMatchObject({ id: sent.id, status: "in_review" });
   });
 
   it("cancels with the documented call", async () => {

@@ -17,6 +17,12 @@ export const EVENT_TYPES = [
   "handoff.declined",
   "handoff.expired",
   "handoff.completed",
+  "request.submitted",
+  "request.approved",
+  "request.declined",
+  "request.paid",
+  "request.receipt_submitted",
+  "request.closed",
 ] as const;
 
 export type EventType = (typeof EVENT_TYPES)[number];

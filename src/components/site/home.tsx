@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AsciiField } from "./ascii-field";
 import { ScrollMelt } from "./scroll-melt";
-import { CLOSING, ENTRIES, HERO, HONEST, MELT, PIECES, SITE_CTA, TICKER } from "./site-copy";
+import { CLOSING, ENTRIES, HERO, HONEST, MELT, PIECES, SITE_CTA, tickerAsOf } from "./site-copy";
 
 /** Primary call to action in the site style. `tone="light"` is for dark sections. */
 export function SiteButton({ href, label, tone = "dark" }: { href: string; label: string; tone?: "dark" | "light" }) {
@@ -33,8 +33,8 @@ function Hero() {
   );
 }
 
-function Ticker() {
-  const items = TICKER.map(([label, value]) => (
+function Ticker({ today }: { today: string }) {
+  const items = tickerAsOf(today).map(({ label, value }) => (
     <li key={label} className="site-ticker__item">
       <span>{label}</span>
       <span className="site-ticker__sep" aria-hidden="true">
@@ -149,12 +149,15 @@ function Closing() {
   );
 }
 
-/** The public home page body. Wrap it in `<PublicShell>`. Every word comes from site-copy.ts. */
-export function SiteHome() {
+/**
+ * The public home page body. Wrap it in `<PublicShell>`. Every word comes from site-copy.ts. `today` is the US Central
+ * calendar day (centralDateString(now())): dated facts in the ticker drop out or read as past after their day.
+ */
+export function SiteHome({ today }: { today: string }) {
   return (
     <div className="site-page">
       <Hero />
-      <Ticker />
+      <Ticker today={today} />
       <ScrollMelt label={MELT.label} heading={MELT.headline.map((line) => <span key={line} className="site-line">{line}</span>)} captions={MELT.captions} headingId="site-melt-title" />
       <Pieces />
       <Honest />

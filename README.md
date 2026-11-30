@@ -7,6 +7,7 @@ Texas. One Next.js app with three pieces:
 | --- | --- | --- |
 | **Donor checkout** — give to a listed scholarship granting organization (SGO), see the credit math, designate the gift, pay, get a receipt; the SGO later issues the official acknowledgment and files the IRS report | Individual donors; SGO staff | `/give`, `/sgo/donations`, `/sgo/acknowledgments`, `/sgo/irs-report` |
 | **Family intake** — a parent signs in with an emailed code, consents, describes the household, uploads proof of income (or connects a rail), from an SGO's link or from a camp's checkout ("point-of-booking handoff") | Parents; camps, schools and other vendors | `/v/{token}`, `/family`, `/h/{token}`, `/partner`, `/demo/camp` |
+| **Purchase requests at any vendor** — a family asks an SGO to pay a school, tutor or program that never heard of Passport: names the provider, attaches the invoice, verifies income once, sends; the SGO decides and pays by one of the routes in the proposed rules; the provider accepts by a single-use link | Parents; SGO staff; any provider | `/apply`, `/family/requests`, `/sgo/requests`, `/sgo/vendors`, `/pay/{token}` |
 | **Verification core** — the Texas income engine (all 254 counties), decisions, human review, evidence packs (PDF + signed JSON), HTTP API, webhooks, SGO dashboard | SGO staff and their software | `/sgo`, `/api/v1`, `/docs` |
 
 Plain-English explainer: [docs/how-it-works.md](docs/how-it-works.md). Architecture contract:
@@ -22,7 +23,8 @@ Requires Node 22.13 or newer. No database, accounts or `.env` are needed: the ap
 
 ```bash
 npm install
-npm run db:seed      # demo data: two fictional SGOs, a camp, verifications in every state, gifts, a held booking
+npm run db:seed      # demo data: two fictional SGOs, a camp, verifications in every state, gifts, a held booking,
+                     # purchase requests in every state
 npm run dev          # http://localhost:3000
 ```
 
@@ -35,9 +37,13 @@ idempotent; run it again any time. To start over: `npm run db:reset && npm run d
 | --- | --- |
 | [/](http://localhost:3000/) | Public home page |
 | [/give](http://localhost:3000/give) | Donor checkout (sandbox gifts; not credit-eligible before January 1, 2027) |
+| [/apply](http://localhost:3000/apply) | A family applies for scholarship funding at any school, tutor or program (`?vendor=&url=&amount=&ref=` fills in a provider's details) |
+| [/family](http://localhost:3000/family) | A family's household page: income checks, saved result, purchase requests (`/family/requests/{id}`) |
+| [/sgo/requests](http://localhost:3000/sgo/requests) | The SGO's purchase-request queues, each request, the payments ledger (`/sgo/requests/payments`) and vendors (`/sgo/vendors`) |
+| `/pay/{token}` | A provider's single-use payment page (the link is only in the email; see `/dev/mail`) |
 | [/sgo](http://localhost:3000/sgo) | SGO dashboard: queue, review, evidence, donations, acknowledgments, IRS report, developers |
 | [/partner](http://localhost:3000/partner) | Camp / school partner portal: handoffs, billing, install snippet |
-| [/admin](http://localhost:3000/admin) | Platform admin console: gates & fees, SGO list, income limits, audit log, jobs, privacy requests |
+| [/admin](http://localhost:3000/admin) | Platform admin console: gates & fees (including request fees), SGO list, vendors, income limits, audit log, jobs, privacy requests |
 | [/demo/camp](http://localhost:3000/demo/camp) | A fictional summer camp's booking site with the "Pay with a scholarship" button |
 | [/docs](http://localhost:3000/docs) | API documentation (quickstart, verifications, webhooks, handoffs, evidence, errors) |
 | [/dev/mail](http://localhost:3000/dev/mail) | Development outbox: every email the app "sent", including sign-in codes |
@@ -56,11 +62,20 @@ delivered (the `.test` domain is reserved).
 | `director@bluebonnet-partners.passport.test` | `/sgo` — a second SGO (shows tenant isolation) |
 | `director@camp-cedar-creek.example` | `/partner` — the demo camp |
 | `donor@passport.test` | `/donor` — a donor with a sandbox gift |
+| `family.nguyen@passport.test` | `/apply` — a family verified with Lone Star and no requests yet (the walkthrough applies as this family) |
+| `family.rivera@passport.test` | `/family` — a family with purchase requests (it verified its income through the first one) |
+| `family.garcia@passport.test` | `/family` — a family with a paid, a resent (possible duplicate), a reimbursement and a declined request |
 
 The seed also writes the sandbox API key and webhook signing secret to `.data/demo-credentials.json` (local only,
 gitignored). Seeded verifications cover every state: eligible by SNAP letter (confirmed by a reviewer), eligible by
 W-2, a Starr County case between the two readings of the limit (in review), an unreadable photo (in review), one
-waiting on the family, one ineligible, plus a camp booking held while its family's letter is reviewed.
+waiting on the family, one ineligible, plus a camp booking held while its family's letter is reviewed. Seeded purchase
+requests to Lone Star cover every state: a tutor nobody has heard of (with a synthetic invoice PDF) and a resent school
+invoice flagged as a possible duplicate, both waiting for a decision; a summer camp carrying the "not settled in the
+proposed rules" caution; one approved and waiting for the provider to accept its payment link; one paid by a
+single-use card with the receipt due; a reimbursement with the family's receipt to check; one closed; one declined.
+Lone Star has one pre-approved and one blocked vendor. The credentials file also lists the request ids and the
+waiting provider's payment-page URL.
 
 Sign-in is rate-limited per address (5 emails per 15 minutes) and per network; if you are told to wait, wait.
 
@@ -83,7 +98,13 @@ The end-to-end suite (`tests/e2e`) creates everything it needs through the produ
 - `handoff.spec.ts` — `/demo/camp` → synthetic SNAP letter → spot held → a reviewer confirms the letter → SGO award →
   the camp sees "Awarded".
 - `isolation.spec.ts` — SGO B cannot open, download or list SGO A's verification (dashboard and API).
-- `api.spec.ts` — API quickstart with a real key: create → get → cancel → a signed webhook reaches a local listener.
+- `api.spec.ts` — API quickstart with a real key: create → get → cancel → a signed webhook reaches a local listener;
+  `GET /api/v1/requests` and `/requests/{id}` on a request a family sent (ids and amounts only, filters, errors).
+- `requests.spec.ts` — a family opens `/apply` from a provider's link, names a tutor nobody has heard of, uploads a
+  synthetic invoice, verifies its income and sends; the SGO's reviewer pre-approves the tutor, approves
+  `vendor_direct` and emails the payment link; the tutor accepts at `/pay/{token}`; the sandbox payout arrives; paid
+  for the family and the SGO. The single-use card route through the family's receipt to closed. Isolation: another
+  SGO and another family get not-found; a viewer cannot decide.
 
 Browsers: `npx playwright install chromium` if Playwright has none. The suite's config deletes `.data-e2e` and
 `.next-e2e` before it starts its dev server (a stale build directory can make pages reload in a loop). Do not run the
@@ -103,6 +124,7 @@ Everything has a local default (see `src/lib/env.ts` and `.env.example`). Produc
 | `PAYMENTS_PROVIDER=stripe`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Stripe (default `sandbox`: no money moves) |
 | `STORAGE_PROVIDER=s3`, `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Object storage for uploads (same envelope encryption as local) |
 | `RAIL_PROVIDER=plaid`, `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV` | A licensed payroll/bank rail (default `simulated`) |
+| `DISBURSEMENTS_PROVIDER` | Purchase-request cards and provider payouts: `sandbox` (default; simulated, test mode only, refused in production) or `disabled`. No real provider exists yet; recorded payments (the SGO's own check or ACH) work in every mode |
 | `ANTHROPIC_API_KEY` | Optional model-assisted reading of scans/photos; results always go to a person to confirm |
 | `CRON_SECRET` | Bearer secret for `/api/internal/jobs/run` (the endpoint is closed in production without it) |
 | `JOBS_INLINE` | `false` on web processes when a separate worker runs |
@@ -134,11 +156,13 @@ Honest list; details and owners in [docs/how-it-works.md](docs/how-it-works.md).
   numbers.
 - **The IRS limitation table and SGO list do not exist yet.** Limits are HUD-derived and provisional; the SGO list is
   a curated provisional one. Swapping in the IRS table is one ingest job (`docs/runbooks/irs-table-swap-in.md`).
-- **Uploaded PDFs are not read in the running dev server** (they come back as "damaged"), so in the app every PDF
-  currently goes to human review; the parsers work in tests and in the seed. Cause under investigation by the
-  documents/database owners (pdfjs and an enumerable `Array.prototype` addition from the embedded database's schema
-  tool). Scans and photos always go to review by design.
-- **Undecided handoffs reach the camp on a five-minute sync**, not instantly; decisions are instant.
+- **No card-issuing or payout partner is contracted.** Single-use cards and provider payouts for purchase requests
+  exist only as a provider interface and a sandbox (no money moves); they fail closed in live mode and in production.
+  The SGO can still record payments it made from its own bank. A partner that brings a bank is needed for the rest.
+- **Invoicing SGOs for purchase-request fees is not built.** Request fees are locked at "none"; another structure needs
+  counsel's memo, and an `sgo_invoiced` fee would only accrue to the fee ledger today.
+- **Which expenses qualify is not settled** (guidance under section 530 is still to come; camps are not addressed).
+  The SGO decides each request; categories follow the words of section 530(b)(3)(A) and anything else is flagged.
 - **Security program:** policies are drafts ([security](docs/security-policy.md),
   [retention and deletion](docs/data-retention-and-deletion-policy.md)); no penetration test, no SOC 2 yet.
 - **Proposed rules may change** (verification methods, designation, acknowledgments, joint returns); the engine and

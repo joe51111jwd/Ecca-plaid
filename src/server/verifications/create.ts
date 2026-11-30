@@ -45,7 +45,8 @@ export interface CreateVerificationInput {
   /** Email the family link to `applicantEmail`. Requires `applicantEmail`. */
   sendInvite?: boolean;
   locale?: "en" | "es";
-  createdBy: { type: "api_key" | "user" | "handoff"; id: string };
+  /** For `request`, `id` is the family's purchase request (src/server/requests) the verification is created for. */
+  createdBy: { type: "api_key" | "user" | "handoff" | "request"; id: string };
 }
 
 export interface CreateVerificationResult {
@@ -153,7 +154,7 @@ const createSchema = z.strictObject({
   handoffId: z.string().min(1).max(128).nullish(),
   sendInvite: z.boolean().optional(),
   locale: z.enum(["en", "es"]).optional(),
-  createdBy: z.strictObject({ type: z.enum(["api_key", "user", "handoff"]), id: z.string().min(1).max(128) }),
+  createdBy: z.strictObject({ type: z.enum(["api_key", "user", "handoff", "request"]), id: z.string().min(1).max(128) }),
 });
 
 function auditActorOf(createdBy: CreateVerificationInput["createdBy"]): AuditActor {
@@ -223,7 +224,7 @@ export async function createVerification(input: CreateVerificationInput, dbOrTx?
       })
       .returning();
 
-    await recordVerificationEvent(tx, verification.id, "created", { type: data.createdBy.type === "handoff" ? "system" : data.createdBy.type, id: data.createdBy.id }, {
+    await recordVerificationEvent(tx, verification.id, "created", { type: data.createdBy.type === "handoff" || data.createdBy.type === "request" ? "system" : data.createdBy.type, id: data.createdBy.id }, {
       createdVia: data.createdBy.type,
       inviteRequested: data.sendInvite === true,
       ...(data.handoffId ? { handoffId: data.handoffId } : {}),

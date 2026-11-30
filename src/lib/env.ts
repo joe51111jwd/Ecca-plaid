@@ -34,6 +34,13 @@ const schema = z.object({
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
 
+  /**
+   * Who issues single-use cards and sends vendor payouts for purchase requests. Only a sandbox exists: card issuing and
+   * payouts need a contracted partner that brings a bank. "disabled" turns the simulation off; recorded payments
+   * (the SGO's own bank) always work.
+   */
+  DISBURSEMENTS_PROVIDER: z.enum(["sandbox", "disabled"]).default("sandbox"),
+
   RAIL_PROVIDER: z.enum(["simulated", "plaid"]).default("simulated"),
   PLAID_CLIENT_ID: z.string().optional(),
   PLAID_SECRET: z.string().optional(),

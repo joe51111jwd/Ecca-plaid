@@ -8,6 +8,20 @@
       "when": 1795065977666,
       "tag": "0000_freezing_dragon_lord",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796058119348,
+      "tag": "0001_wild_jigsaw",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796060931246,
+      "tag": "0002_mushy_wraith",
+      "breakpoints": true
     }
   ]
 }

@@ -7,7 +7,7 @@ import { now } from "@/lib/clock";
 import { toCsv } from "@/lib/csv";
 import { AppError, badRequest, invalid } from "@/lib/errors";
 import { newId } from "@/lib/ids";
-import { formatUsd } from "@/lib/money";
+import { formatUsd, mulDivRound } from "@/lib/money";
 import { renderCopy, type FeeStructure } from "@/taxmath";
 
 /**
@@ -158,6 +158,94 @@ export async function voidDonationFees(donationIds: readonly string[], reason: s
   return { voided, notVoidable };
 }
 
+/* ------------------------------------------------------------------ purchase-request payments */
+
+/** The settled payment an accrual reads. The fee terms were fixed when the payment was created. */
+export interface DisbursementFeeAccrual {
+  disbursementId: string;
+  sgoOrgId: string;
+  /** The vendor's business organization, when it has one (the payer of an instant-payout fee). */
+  vendorPayerOrgId: string | null;
+  mode: Mode;
+  settledAmountCents: number;
+  feeStructure: "none" | "sgo_invoiced" | "vendor_instant_payout";
+  sgoFeeBps: number;
+  vendorFeeBps: number;
+  /** The instant-payout fee the vendor chose and was shown as a dollar figure; 0 otherwise. */
+  vendorFeeCents: number;
+}
+
+const disbursementFeeSchema = z.strictObject({
+  disbursementId: z.string().min(1),
+  sgoOrgId: z.string().min(1),
+  vendorPayerOrgId: z.string().min(1).nullable(),
+  mode: z.enum(["test", "live"]),
+  settledAmountCents: centsSchema,
+  feeStructure: z.enum(["none", "sgo_invoiced", "vendor_instant_payout"]),
+  sgoFeeBps: z.number().int().min(0).max(10_000),
+  vendorFeeBps: z.number().int().min(0).max(10_000),
+  vendorFeeCents: centsSchema,
+});
+
+/**
+ * Writes the fee rows owed on one settled purchase-request payment. Idempotent (one row per payment and fee kind).
+ *  - request_sgo_fee: under "sgo_invoiced", sgoFeeBps of the settled amount, owed by the SGO from administrative funds.
+ *    The payment and the award are never reduced by it.
+ *  - vendor_instant_payout_fee: the fee the vendor chose (and was shown) for an instant payout. Only under
+ *    "vendor_instant_payout"; a fee recorded under any other structure is refused as corrupted.
+ * The family never owes anything here. Returns every fee row of the payment.
+ */
+export async function accrueDisbursementFees(input: DisbursementFeeAccrual, dbOrTx?: DbOrTx): Promise<FeeLedgerRow[]> {
+  const parsed = disbursementFeeSchema.safeParse(input);
+  if (!parsed.success) throw new AppError("internal", `Payment ${input?.disbursementId ?? "?"} cannot accrue fees: ${parsed.error.issues[0]?.message ?? "invalid"}`);
+  const d = parsed.data;
+  if (d.vendorFeeCents > 0 && d.feeStructure !== "vendor_instant_payout") throw new AppError("internal", `Payment ${d.disbursementId} carries a vendor fee under "${d.feeStructure}"`);
+  if (d.vendorFeeCents > d.settledAmountCents) throw new AppError("internal", `Payment ${d.disbursementId} has a vendor fee above the amount paid`);
+  const at = now();
+  const rows: Array<typeof feeLedger.$inferInsert> = [];
+  const sgoFee = d.feeStructure === "sgo_invoiced" ? mulDivRound(d.settledAmountCents, d.sgoFeeBps, 10_000) : 0;
+  if (sgoFee > 0) {
+    rows.push({
+      id: newId("fee"),
+      payerOrgId: d.sgoOrgId,
+      kind: "request_sgo_fee",
+      mode: d.mode,
+      amountCents: sgoFee,
+      status: "accrued",
+      disbursementId: d.disbursementId,
+      feeBps: d.sgoFeeBps,
+      baseCents: d.settledAmountCents,
+      description: "Platform fee on a purchase-request payment, invoiced to the organization separately and payable from administrative funds. The payment and the award were not reduced.",
+      createdAt: at,
+    });
+  }
+  if (d.vendorFeeCents > 0) {
+    rows.push({
+      id: newId("fee"),
+      payerOrgId: d.vendorPayerOrgId,
+      kind: "vendor_instant_payout_fee",
+      mode: d.mode,
+      amountCents: d.vendorFeeCents,
+      status: "accrued",
+      disbursementId: d.disbursementId,
+      feeBps: d.vendorFeeBps,
+      baseCents: d.settledAmountCents,
+      description: "Instant payout fee the vendor chose after seeing it as a dollar figure. The standard payout is free; the family paid nothing.",
+      createdAt: at,
+    });
+  }
+  const db = dbOrTx ?? (await getDb());
+  if (rows.length > 0) await db.insert(feeLedger).values(rows).onConflictDoNothing({ target: [feeLedger.disbursementId, feeLedger.kind] });
+  return db.select().from(feeLedger).where(eq(feeLedger.disbursementId, d.disbursementId)).orderBy(feeLedger.createdAt, feeLedger.id);
+}
+
+/** The fee rows of the given purchase-request payments, oldest first. Callers scope the ids to an organization first. */
+export async function listFeesForDisbursements(disbursementIds: readonly string[], dbOrTx?: DbOrTx): Promise<FeeLedgerRow[]> {
+  if (disbursementIds.length === 0) return [];
+  const db = dbOrTx ?? (await getDb());
+  return db.select().from(feeLedger).where(inArray(feeLedger.disbursementId, [...disbursementIds])).orderBy(feeLedger.createdAt, feeLedger.id);
+}
+
 /* ------------------------------------------------------------------ reads */
 
 /** The fee rows of the given donations, oldest first. Callers scope the donation ids to an organization first. */
@@ -186,7 +274,7 @@ export interface FeeLedgerPage {
 
 const listSchema = z.strictObject({
   mode: z.enum(["test", "live"]),
-  kind: z.enum(["sgo_platform_fee", "donor_service_fee", "business_success_fee"]).optional(),
+  kind: z.enum(["sgo_platform_fee", "donor_service_fee", "business_success_fee", "request_sgo_fee", "vendor_instant_payout_fee"]).optional(),
   status: z.enum(["accrued", "invoiced", "paid", "waived", "void"]).optional(),
   from: z.date().optional(),
   to: z.date().optional(),

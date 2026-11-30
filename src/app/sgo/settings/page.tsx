@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import { Card, CardHeader, Checkbox, Field, Input, KeyValue, KeyValueList, LegalNote, PageHeader, Select, Switch, Textarea } from "@/components/ui";
+import { RequestPolicyCard } from "@/features/requests/components/RequestPolicyCard";
 import { roleAtLeast } from "@/server/auth";
-import { getSgoPolicy, SGO_POLICY_LIMITS, STATUTORY_MAX_INCOME_CAP_PCT, US_STATES } from "@/server/sgos";
+import { getSgoPolicy, getSgoRequestPolicy, SGO_POLICY_LIMITS, STATUTORY_MAX_INCOME_CAP_PCT, US_STATES } from "@/server/sgos";
 import { getSgoNotificationSettings } from "@/server/verifications";
 import { SgoActionForm } from "@/features/sgo/components/SgoActionForm";
 import { SGO_PATHS } from "@/features/sgo/nav";
 import { MANAGE_ROLE } from "@/features/sgo/policy";
 import { requireSgoPage } from "@/features/sgo/server/context";
 import { setDashboardOnlyAction, setPortalRegisteredAction, updateNotificationsAction, updatePolicyAction, updateProfileAction } from "../_actions";
+import { requestPolicyAction } from "../requests/_actions";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -15,11 +17,11 @@ export default async function SettingsPage() {
   const ctx = await requireSgoPage(SGO_PATHS.settings);
   const canManage = roleAtLeast(ctx.role, MANAGE_ROLE);
   const p = ctx.profile;
-  const [policy, notifications] = await Promise.all([getSgoPolicy(ctx.org.id), getSgoNotificationSettings(ctx.org.id)]);
+  const [policy, notifications, requestPolicy] = await Promise.all([getSgoPolicy(ctx.org.id), getSgoNotificationSettings(ctx.org.id), getSgoRequestPolicy(ctx.org.id)]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title="Settings" description={canManage ? "Your organization's profile, verification policy and notifications." : "Only admins and owners can change these settings."} />
+      <PageHeader title="Settings" description={canManage ? "Your organization's profile, verification policy, purchase requests and notifications." : "Only admins and owners can change these settings."} />
 
       <Card>
         <CardHeader title="Profile" level={2} description="Shown to donors on your giving page and printed on acknowledgments." />
@@ -100,6 +102,8 @@ export default async function SettingsPage() {
           </KeyValueList>
         )}
       </Card>
+
+      <RequestPolicyCard policy={requestPolicy} orgId={ctx.org.id} mode={ctx.mode} canManage={canManage} action={requestPolicyAction} />
 
       <Card>
         <CardHeader title="IRS SGO portal and integration" level={2} />

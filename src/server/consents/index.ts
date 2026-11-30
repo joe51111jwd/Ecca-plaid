@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema, type DbOrTx } from "@/db/client";
-import type { RailStatus, VerificationStatus } from "@/db/schema";
+import type { ConsentKind, RailStatus, VerificationStatus } from "@/db/schema";
 import { centralDateString, now } from "@/lib/clock";
 import { AppError, conflict, forbidden, invalid, notFound } from "@/lib/errors";
 import { newId } from "@/lib/ids";
@@ -9,6 +9,7 @@ import { audit, normalizeIp, type AuditRequestInfo } from "@/server/audit";
 import { assertHouseholdAccess, type User } from "@/server/auth";
 import {
   CONSENT_COPY_KINDS,
+  VENDOR_STATEMENT_KINDS,
   getConsentCopy,
   isConsentLocale,
   renderConsent,
@@ -30,6 +31,10 @@ import {
  *    to collect and share (the consumer-directed design in the spec's FCRA row).
  *  - rail_connect: the owner or another adult member with their own sign-in (each connects their own account).
  *  - electronic_delivery: any signed-in person, for themselves.
+ *  - purchase_request_statement: the owner or another adult member of the household, naming the SGO the request
+ *    goes to (no verification). It is a statement of facts the person signs, recorded exactly like a consent.
+ *  - vendor_payment_terms, vendor_instant_payout: never here. A vendor has no account; src/server/disbursements
+ *    records its statements (version, hash and variables) itself.
  */
 
 export type Consent = typeof schema.consents.$inferSelect;
@@ -45,6 +50,7 @@ export {
   CONSENT_LOCALES,
   CONSENT_VAR_TYPES,
   CURRENT_CONSENT_VERSION,
+  VENDOR_STATEMENT_KINDS,
   consentTemplateSha256,
   consentText,
   formatConsentDate,
@@ -73,6 +79,8 @@ export const OPEN_RAIL_STATUSES: readonly RailStatus[] = ["created", "connecting
 
 const HOUSEHOLD_KINDS: ReadonlySet<ConsentCopyKind> = new Set(["verification_share", "passport_reuse", "rail_connect"]);
 const OWNER_ONLY_KINDS: ReadonlySet<ConsentCopyKind> = new Set(["verification_share", "passport_reuse"]);
+/** Statements tied to a household and a receiving SGO, but not to a verification. */
+const HOUSEHOLD_ORG_KINDS: ReadonlySet<ConsentCopyKind> = new Set(["purchase_request_statement"]);
 /** A passport source must hold a final decision; a canceled, expired or still-open verification is not a result. */
 const REUSABLE_RESULT_STATUSES: ReadonlySet<VerificationStatus> = new Set(["eligible", "ineligible"]);
 
@@ -155,7 +163,8 @@ export async function grantConsent(input: GrantConsentInput, dbOrTx?: DbOrTx): P
     throw invalid("The consent request is not valid.", { fields });
   }
   const req = parsed.data;
-  const kind = req.kind;
+  if (VENDOR_STATEMENT_KINDS.includes(req.kind)) throw invalid("A vendor's statements are recorded through its payment link, not as a consent.", { fields: { kind: "Not granted here." } });
+  const kind = req.kind as Exclude<ConsentCopyKind, "vendor_payment_terms" | "vendor_instant_payout">;
   const locale = req.locale as ConsentLocale;
   const db = dbOrTx ?? (await getDb());
 
@@ -200,6 +209,15 @@ export async function grantConsent(input: GrantConsentInput, dbOrTx?: DbOrTx): P
         vars.decidedDate = centralDateString(source.decidedAt);
         vars.resultValidUntil = centralDateString(source.expiresAt);
       }
+    } else if (HOUSEHOLD_ORG_KINDS.has(kind)) {
+      if (!req.householdId) throw invalid("A household is required for this statement.", { fields: { householdId: "Required." } });
+      if (!req.recipientOrgId) throw invalid("Say which organization receives the statement.", { fields: { recipientOrgId: "Required." } });
+      if (req.verificationId) throw invalid("This statement is not tied to a verification.");
+      householdId = (await assertHouseholdAccess(user, req.householdId, tx)).household.id;
+      const [org] = await tx.select().from(schema.organizations).where(eq(schema.organizations.id, req.recipientOrgId)).limit(1);
+      if (!org || org.type !== "sgo") throw notFound("Organization");
+      recipientOrgId = org.id;
+      vars.organizationName = org.name;
     } else {
       if (req.verificationId || req.recipientOrgId) throw invalid("This consent is not tied to a verification or organization.");
       if (req.householdId) householdId = (await assertHouseholdAccess(user, req.householdId, tx)).household.id;
@@ -385,7 +403,7 @@ export function consentState(consent: Pick<Consent, "revokedAt" | "expiresAt">, 
  * under that consent. Throws AppError forbidden with `details.reason` "consent_missing", "consent_revoked" or
  * "consent_expired" (the state of the newest grant).
  */
-export async function assertActiveConsent(verificationId: string, kind: ConsentCopyKind, dbOrTx?: DbOrTx): Promise<Consent> {
+export async function assertActiveConsent(verificationId: string, kind: ConsentKind, dbOrTx?: DbOrTx): Promise<Consent> {
   const db = dbOrTx ?? (await getDb());
   const c = schema.consents;
   const [ver] =

@@ -43,6 +43,24 @@ agreement says about retention and return of data, and how this interacts with t
 | **API idempotency keys and rate-limit counters** | Deleted once their window has passed | Housekeeping | `purgeExpiredIdempotencyKeys` in `src/server/api/idempotency.ts`; `purgeExpiredRateLimits` in `src/server/ratelimit/index.ts` |
 | **Succeeded background jobs** | Deleted after 7 days | Housekeeping | `purgeSucceededJobs`, `SUCCEEDED_JOB_RETENTION_MS` in `src/server/jobs/index.ts` |
 
+### Purchase requests
+
+| Data | Kept for | Why | Code |
+| --- | --- | --- | --- |
+| **Request documents** (invoice, quote, receipt; an SGO's proof of payment) of a request an SGO decided (approved, paid, closed, declined) | Not deleted automatically; the SHA-256 is recorded | The SGO's record of what it approved and paid, and the receipt the proposed rules require (F6, F9) | `request_documents` in `src/db/schema/request.ts`; `src/server/requests` |
+| **Request documents of a request nobody decided** (draft, sent, in review, more info, canceled, expired) | Purged on a deletion request (§4); otherwise kept with the request | Not an SGO's record of a decision | `processDeletionRequest` in `src/server/households/privacy.ts` |
+| **The request record** (what was asked, the family's statement with its exact words' hash, the decision, route, award, receipts, returns, timeline) | Not deleted automatically | The SGO's record; the audit must cover how payments are made (F16) | `purchase_requests`, `request_events`, `request_receipts`, `request_refunds` |
+| **Vendor statements** (exact words' version and hash, the person who accepted, contact, client address) | Not deleted automatically | Proof the vendor took on the refund duty (F7, F8, F10) | `vendor_acceptances` |
+| **Payment records** (amounts, route, method, fee terms; card brand, last four and expiry only) | Not deleted automatically | The payments ledger an auditor reads | `disbursements` |
+| **Card numbers and security codes** | **Never stored**; shown once to an owner or admin | Not needed after the charge | `revealCard` in `src/server/disbursements/card.ts` |
+| **Payment-link tokens** | Never stored (only the SHA-256); the link stops working after `VENDOR_PAY_LINK_DAYS` (14) or once used | A bearer credential | `src/server/disbursements/pay-link.ts` |
+| **Vendors** (as families named them) and each SGO's pre-approval or block with its basis | Not deleted automatically | Duplicate detection and the SGO's record of its vendor checks | `src/server/vendors` |
+
+**[Decision: counsel / SGO]** How long request documents and vendor statements are kept once a request is decided
+(today: indefinitely, like the decision records), and whether a decided request's documents should follow the SGO's
+raw-upload window instead. **[Decision: counsel]** Whether a family's deletion request should also reach the documents
+of requests an SGO already paid.
+
 **[Decision: counsel]** The record-keeping periods for decision records, evidence packs, donation and acknowledgment
 records and the audit log (the code keeps them indefinitely today; a fixed period such as the IRS record-retention
 period would be set as a policy constant and enforced by a job). **[Decision: SGO]** Each SGO's raw-upload window
@@ -70,7 +88,10 @@ owns, so each rule above lives next to the data it covers. None of these rows ho
   4. Kept, because they are the SGO's audit record of a decision it made: verification rows (decision, limit, county
      and household size used), document rows with hashes and extracted fields, income lines, evidence PDFs and signed
      JSON, member names (the evidence names who was counted) and the consent records.
-  5. One audit entry, `household.deletion_processed`, records who, when, why and what was done.
+  5. Purchase requests nobody has decided yet are canceled (reason `household_deleted`), and the files attached to
+     any request that never reached a decision are purged. Decided requests (approved, paid, closed, declined) and
+     their files are kept as the SGO's record, like point 4.
+  6. One audit entry, `household.deletion_processed`, records who, when, why and what was done.
   Re-running it is safe.
 - **Donors** can withdraw consent to electronic delivery of the acknowledgment before it is sent
   (`withdrawEDeliveryConsent` in `src/server/donations/consents.ts`); the acknowledgment is then mailed on paper.

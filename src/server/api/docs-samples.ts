@@ -93,6 +93,8 @@ export const HTTP_SAMPLES = {
     output: "verifications.csv",
     expectStatus: 200,
   },
+  listRequests: { id: "listRequests", title: "List purchase requests waiting for your decision", method: "GET", path: "/requests?status=in_review&limit=10", key: "sgo", expectStatus: 200 },
+  getRequest: { id: "getRequest", title: "Read one purchase request", method: "GET", path: "/requests/{request_id}", key: "sgo", expectStatus: 200 },
   cancelVerification: { id: "cancelVerification", title: "Cancel a verification", method: "POST", path: "/verifications/{verification_id}/cancel", key: "sgo", expectStatus: 200 },
   createHandoff: {
     id: "createHandoff",

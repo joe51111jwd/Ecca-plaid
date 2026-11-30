@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { getDb, schema, type DbOrTx } from "@/db/client";
 import { now } from "@/lib/clock";
 import { invalid, notFound } from "@/lib/errors";
-import { audit } from "@/server/audit";
+import { audit, newSortableId } from "@/server/audit";
 import { assertPlatformAdmin } from "@/server/auth";
 import { OPEN_RAIL_STATUSES } from "@/server/consents";
 import { purgeObject } from "@/server/storage";
@@ -180,6 +180,17 @@ const MAX_REASON_LENGTH = 500;
 /** Verification states in which work may still be in progress and must be stopped by the verifications service. */
 const OPEN_VERIFICATION_STATUSES = ["pending", "needs_review"] as const;
 
+/**
+ * Purchase requests (src/server/requests) that no SGO has decided yet. A deletion request cancels them here directly:
+ * the requests service depends on this module, so it cannot be called back. Each of these states may legally become
+ * "canceled" in the requests state machine (src/server/requests/state.ts; tested there).
+ */
+const OPEN_REQUEST_STATUSES = ["draft", "submitted", "in_review", "more_info"] as const;
+/** Requests that never reached a decision: their attached files are not an SGO's record and are purged. */
+const UNDECIDED_REQUEST_STATUSES = [...OPEN_REQUEST_STATUSES, "canceled", "expired"] as const;
+/** Reason recorded on a request canceled by a deletion request. */
+export const DELETION_REQUEST_CANCEL_REASON = "household_deleted";
+
 export interface DeletionReport {
   householdId: string;
   processedAt: string;
@@ -197,6 +208,8 @@ export interface DeletionReport {
   railConnectionIdsToClose: string[];
   /** Verifications still open; the verifications service must cancel them (their consents are now revoked). */
   openVerificationIds: string[];
+  /** Purchase requests no SGO had decided, canceled by this request. Approved, declined and paid ones stay with the SGO. */
+  canceledRequestIds: string[];
 }
 
 /**
@@ -217,7 +230,11 @@ export interface DeletionReport {
  *  4. Every still-active consent is revoked, so no further collection or sharing can happen
  *     (assertActiveConsent fails from now on). Open rail connections and open verifications are returned for
  *     the rails and verifications services to close; this function does not change their state.
- *  5. One audit entry "household.deletion_processed" records who, when, why and what was done. Audit logs are
+ *  5. Purchase requests no SGO has decided yet (draft, submitted, in review, waiting on the family) are canceled,
+ *     and the files attached to any request that never reached a decision are purged. Approved, declined, paid and
+ *     closed requests, with their files, statements and awards, stay: they are the SGO's records of a decision and of
+ *     a payment.
+ *  6. One audit entry "household.deletion_processed" records who, when, why and what was done. Audit logs are
  *     never deleted.
  * Re-running it is safe: already-purged files and cleared fields are reported, not touched again.
  * Files are purged before the database changes, outside the transaction, so a failure part-way leaves no
@@ -241,9 +258,18 @@ export async function processDeletionRequest(householdId: string, actor: Househo
     .where(and(eq(o.purpose, "upload"), docObjectIds.length > 0 ? or(eq(o.householdId, household.id), inArray(o.id, docObjectIds)) : eq(o.householdId, household.id)))
     .orderBy(asc(o.id));
 
+  const pr = schema.purchaseRequests;
+  const requestObjects = await db
+    .select({ id: o.id, deletedAt: o.deletedAt })
+    .from(schema.requestDocuments)
+    .innerJoin(pr, eq(pr.id, schema.requestDocuments.requestId))
+    .innerJoin(o, eq(o.id, schema.requestDocuments.objectId))
+    .where(and(eq(pr.householdId, household.id), inArray(pr.status, [...UNDECIDED_REQUEST_STATUSES])))
+    .orderBy(asc(o.id));
+
   const purgedObjectIds: string[] = [];
   const alreadyPurgedObjectIds: string[] = [];
-  for (const obj of uploads) {
+  for (const obj of [...uploads, ...requestObjects]) {
     if (obj.deletedAt) {
       alreadyPurgedObjectIds.push(obj.id);
       continue;
@@ -300,6 +326,15 @@ export async function processDeletionRequest(householdId: string, actor: Househo
       .from(v)
       .where(and(eq(v.householdId, household.id), inArray(v.status, [...OPEN_VERIFICATION_STATUSES])));
 
+    const openRequests = await tx
+      .update(pr)
+      .set({ status: "canceled", canceledAt: at, canceledBy: admin.id, cancelReason: DELETION_REQUEST_CANCEL_REASON, updatedAt: at })
+      .where(and(eq(pr.householdId, household.id), inArray(pr.status, [...OPEN_REQUEST_STATUSES])))
+      .returning({ id: pr.id });
+    for (const req of openRequests) {
+      await tx.insert(schema.requestEvents).values({ id: newSortableId("requestEvent"), requestId: req.id, type: "status.canceled", actorType: "user", actorId: admin.id, data: { cause: DELETION_REQUEST_CANCEL_REASON }, createdAt: at });
+    }
+
     const report: DeletionReport = {
       householdId: household.id,
       processedAt: at.toISOString(),
@@ -311,6 +346,7 @@ export async function processDeletionRequest(householdId: string, actor: Househo
       revokedConsentIds: revoked.map((r) => r.id).sort(),
       railConnectionIdsToClose: rails.map((r) => r.id).sort(),
       openVerificationIds: openVers.map((r) => r.id).sort(),
+      canceledRequestIds: openRequests.map((r) => r.id).sort(),
     };
     await audit(
       {
@@ -327,6 +363,7 @@ export async function processDeletionRequest(householdId: string, actor: Househo
           revokedConsentIds: report.revokedConsentIds,
           railConnectionIdsToClose: report.railConnectionIdsToClose,
           openVerificationIds: report.openVerificationIds,
+          canceledRequestIds: report.canceledRequestIds,
         },
         request: actor.request,
       },

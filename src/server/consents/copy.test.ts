@@ -22,6 +22,9 @@ const VARS = {
   rail_connect: { organizationName: ORG, providerName: "Simulated Payroll", incomeYear: 2026 },
   passport_reuse: { organizationName: ORG, decidedDate: "2027-01-15", resultValidUntil: "2027-12-31", shareUntil: "2027-06-30" },
   electronic_delivery: { email: "parent@example.com" },
+  purchase_request_statement: { organizationName: ORG, studentName: "Riley Sample", vendorName: "Synthetic Tutoring Co", amountUsd: "$1,250.00", requestId: "req_SYNTHETIC00000000000000" },
+  vendor_payment_terms: { organizationName: ORG, vendorName: "Synthetic Tutoring Co", studentName: "Riley Sample", amountUsd: "$1,250.00", reference: "INV-2027-0042" },
+  vendor_instant_payout: { organizationName: ORG, amountUsd: "$1,250.00", feeUsd: "$12.50", payoutUsd: "$1,237.50" },
 } as const;
 
 /**
@@ -38,6 +41,12 @@ const LOCKED_TEMPLATE_SHA256: Record<string, string> = {
   "passport_reuse.v1/es": "0535a43080a0659af22748dc02fc97683c46611518616edb9b01cc2276322f4b",
   "electronic_delivery.v1/en": "1a7e12fda5e3ae2e59a18c3cd5c00fe506bc483d6b1155ebe1a9a2a44ee4ce76",
   "electronic_delivery.v1/es": "50c3f82529c3623cdf5f660ab0642a25f869a836d6967d11ee1e3c0057ac02ae",
+  "purchase_request_statement.v1/en": "e386a5f634156e4aa50cd7b9747ed3b4776f7a0039db4c0dfc4ad5bf71e62c9a",
+  "purchase_request_statement.v1/es": "d4d7fded4a19bb4d65cb67758f2cfb9fc187596277fcc33550d7bced0af2d611",
+  "vendor_payment_terms.v1/en": "7805176cd6dac04c4a34379861c5645b41f72a40b1d0e08fe7fc5dd3a08110b2",
+  "vendor_payment_terms.v1/es": "9703cba0e360bd81e54f710a5f85f06b1ee2ffb0820343aec5e02424285f24c4",
+  "vendor_instant_payout.v1/en": "1bccdff12b80f282b8e784cc2f2d8d569a3d8a137b5616815361396ca002fda5",
+  "vendor_instant_payout.v1/es": "1b4f3f5eca6777cd779be99f3937036de1a7069bf6409c9d0f43f2118dabc662",
 };
 
 /** Rendered text hashes for fixed synthetic variables: locks the rendering (joining, date words) too. */
@@ -50,6 +59,12 @@ const LOCKED_RENDERED_SHA256: Record<string, string> = {
   "rail_connect/es": "ee406745ad75739423790e3ddcc1f5bdea2b25dff1a80557d37f3b7164f48705",
   "passport_reuse/es": "1c37a26c1cca7cfe672cd7fb1c7fd5d17c1c10fa5039a28552eeae0d266050a6",
   "electronic_delivery/es": "d3d8f2106364d3a0ff7b2c05b710637197456cf37a58b2969fd31fbf56f0df45",
+  "purchase_request_statement/en": "9e503e732af2da8987eaf73f0592a84b9a5a2dbf55a802e585150d4d180a886d",
+  "purchase_request_statement/es": "3578b4a7bc2d57cb93d2b7ce99185a9c5332881f1e713d094689c5ee9ab8b2f3",
+  "vendor_payment_terms/en": "3325d69d0559392687185269e5cce5ad6915943f8090d35fbf4e0262504c8f75",
+  "vendor_payment_terms/es": "e03ab7c5f3c78a7bf268d67116b29fd8217bf5f9ebbbb82c6c1d9935cf729d6c",
+  "vendor_instant_payout/en": "eee32a323e3160d1a4da5b20b00bfa9902d54eeabb22f890c0c8fcc465a64440",
+  "vendor_instant_payout/es": "0a40f1ab92d9bbf8dd28f482edd2972bbdf61e2b4ae7a4d37639ff8ca5bcc559",
 };
 
 function render(kind: ConsentCopyKind, locale: "en" | "es") {
