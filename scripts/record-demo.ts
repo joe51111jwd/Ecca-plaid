@@ -19,6 +19,9 @@
  * The app must be the SEEDED demo (scripts/seed.ts). The script changes demo data as it goes (it confirms a letter,
  * resolves a review, makes a sandbox gift, offers an award, sends and pays a purchase request), so re-seed a fresh data directory before re-recording.
  * Everything shown is synthetic.
+ *
+ * The recording is silent. scripts/voiceover.ts adds the spoken narration afterwards, from the
+ * walkthrough-timeline.json written here (see docs/demo/README.md).
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -55,6 +58,18 @@ export interface TimelineEntry {
   atMs: number;
   kind: "card" | "caption";
   lines: string[];
+  /** How long the recording stood still on this card or caption (0 when the next actions started at once). */
+  holdMs?: number;
+}
+
+/** docs/demo/walkthrough-timeline.json: where every card and caption sits in the recording, for scripts/voiceover.ts. */
+export interface WalkthroughTimeline {
+  video: string;
+  recordedOn: string;
+  totalMs: number;
+  chapters: Array<{ id: number; title: string; startMs: number }>;
+  /** `atMs` counts from the start of the entry's chapter, in the recording as made (before any narration). */
+  entries: TimelineEntry[];
 }
 
 export interface ChapterSpec {
@@ -218,8 +233,8 @@ export class Recorder {
     this.videos.push(await video.path());
   }
 
-  private mark(kind: TimelineEntry["kind"], lines: string[]): void {
-    this.entries.push({ chapter: this.chapter, atMs: this.offsetMs + Date.now() - this.partStart, kind, lines });
+  private mark(kind: TimelineEntry["kind"], lines: string[], holdMs = 0): void {
+    this.entries.push({ chapter: this.chapter, atMs: this.offsetMs + Date.now() - this.partStart, kind, lines, holdMs });
   }
 
   async pause(ms = BEAT_MS): Promise<void> {
@@ -230,7 +245,7 @@ export class Recorder {
   async say(text: string): Promise<void> {
     this.current = text;
     await this.page.evaluate(applyOverlay, { id: CAPTION_ID, text, phone: this.phone }).catch(() => undefined);
-    this.mark("caption", [text]);
+    this.mark("caption", [text], readingMs(text));
     await this.page.waitForTimeout(readingMs(text));
   }
 
@@ -245,8 +260,9 @@ export class Recorder {
   async card(kicker: string, title: string, lines: readonly string[]): Promise<void> {
     this.current = "";
     await this.page.setContent(cardHtml(kicker, title, lines));
-    this.mark("card", [`${kicker}: ${title}`, ...lines]);
-    await this.page.waitForTimeout(readingMs([title, ...lines].join(" "), MIN_CARD_MS, CARD_MS_PER_CHAR));
+    const holdMs = readingMs([title, ...lines].join(" "), MIN_CARD_MS, CARD_MS_PER_CHAR);
+    this.mark("card", [`${kicker}: ${title}`, ...lines], holdMs);
+    await this.page.waitForTimeout(holdMs);
   }
 
   async goto(path: string): Promise<void> {
@@ -1136,6 +1152,14 @@ async function main(): Promise<void> {
   }
   const script = renderScript(chapters(ctx).map(({ id, title }) => ({ id, title })), entries, starts, total, new Date().toISOString().slice(0, 10));
   writeFileSync(join(outDir, "walkthrough-script.md"), script);
+  const timeline: WalkthroughTimeline = {
+    video: "passport-walkthrough.mp4",
+    recordedOn: new Date().toISOString().slice(0, 10),
+    totalMs: total,
+    chapters: chapters(ctx).flatMap(({ id, title }) => (starts.has(id) ? [{ id, title, startMs: starts.get(id)! }] : [])),
+    entries,
+  };
+  writeFileSync(join(outDir, "walkthrough-timeline.json"), `${JSON.stringify(timeline, null, 1)}\n`);
   if (!values.keep) rmSync(work, { recursive: true, force: true });
   console.log(`Wrote ${video} (${clock(total)}) and ${join(outDir, "walkthrough-script.md")}${values.keep ? `; raw recordings in ${work}` : ""}`);
 }

@@ -1,0 +1,939 @@
+{
+ "video": "passport-walkthrough.mp4",
+ "recordedOn": "2026-11-30",
+ "totalMs": 789000,
+ "chapters": [
+  {
+   "id": 0,
+   "title": "What this is",
+   "startMs": 0
+  },
+  {
+   "id": 1,
+   "title": "The website",
+   "startMs": 37667
+  },
+  {
+   "id": 2,
+   "title": "A family verifies (phone)",
+   "startMs": 99667
+  },
+  {
+   "id": 3,
+   "title": "The SGO dashboard",
+   "startMs": 196833
+  },
+  {
+   "id": 4,
+   "title": "A donor gives",
+   "startMs": 355767
+  },
+  {
+   "id": 5,
+   "title": "The camp handoff",
+   "startMs": 440967
+  },
+  {
+   "id": 6,
+   "title": "Apply at any vendor",
+   "startMs": 511900
+  },
+  {
+   "id": 7,
+   "title": "Your admin console",
+   "startMs": 683333
+  },
+  {
+   "id": 8,
+   "title": "What is real, what is next",
+   "startMs": 732400
+  }
+ ],
+ "entries": [
+  {
+   "chapter": 0,
+   "atMs": 0,
+   "kind": "card",
+   "lines": [
+    "Passport · walkthrough: Income verification and tax-credit giving for the federal scholarship tax credit",
+    "Texas first, built to the October 2026 proposed rules (not final).",
+    "One app, three pieces, one shared verification engine."
+   ],
+   "holdMs": 8484
+  },
+  {
+   "chapter": 0,
+   "atMs": 9000,
+   "kind": "card",
+   "lines": [
+    "The three pieces: Who uses what",
+    "Donor checkout — donors give to a listed scholarship organization (SGO).",
+    "Family intake — a parent verifies household income once.",
+    "Verification core — the SGO's dashboard and API: decisions, review, evidence."
+   ],
+   "holdMs": 9282
+  },
+  {
+   "chapter": 0,
+   "atMs": 18000,
+   "kind": "card",
+   "lines": [
+    "What you are about to see: Nine short chapters",
+    "The website, then a family verifying on a phone.",
+    "The SGO dashboard — the longest part: it is what an SGO buys.",
+    "A donor's gift, the camp handoff, and a family applying at any vendor.",
+    "Your admin console, and what is real."
+   ],
+   "holdMs": 10038
+  },
+  {
+   "chapter": 1,
+   "atMs": 0,
+   "kind": "card",
+   "lines": [
+    "Chapter 1: The website",
+    "The public home page at /: what Passport is, the key dates, and the ground rules it is built on."
+   ],
+   "holdMs": 4536
+  },
+  {
+   "chapter": 1,
+   "atMs": 5333,
+   "kind": "caption",
+   "lines": [
+    "The home page: one line on what Passport does, and the dates that drive everything — the credit starts January 1, 2027."
+   ],
+   "holdMs": 6545
+  },
+  {
+   "chapter": 1,
+   "atMs": 13333,
+   "kind": "caption",
+   "lines": [
+    "Key facts from the statute and proposed rules: the $1,700 cap per taxpayer and the 300%-of-area-median income limit."
+   ],
+   "holdMs": 6380
+  },
+  {
+   "chapter": 1,
+   "atMs": 20333,
+   "kind": "caption",
+   "lines": [
+    "How it works: a sample sheet of paperwork is scanned and melts into a single answer."
+   ],
+   "holdMs": 4620
+  },
+  {
+   "chapter": 1,
+   "atMs": 39333,
+   "kind": "caption",
+   "lines": [
+    "The result chip: eligible, labeled provisional — because the IRS has not published its own income limits yet."
+   ],
+   "holdMs": 5995
+  },
+  {
+   "chapter": 1,
+   "atMs": 46333,
+   "kind": "caption",
+   "lines": [
+    "The ground rules, stated up front: proposed rules, provisional limits, eligible is not an award, families never pay."
+   ],
+   "holdMs": 6380
+  },
+  {
+   "chapter": 1,
+   "atMs": 57333,
+   "kind": "caption",
+   "lines": [
+    "A door for each audience: donors, families, organizations, camps."
+   ],
+   "holdMs": 3575
+  },
+  {
+   "chapter": 2,
+   "atMs": 4333,
+   "kind": "card",
+   "lines": [
+    "Chapter 2: A family verifies",
+    "On a phone, from the SGO's link.",
+    "Families never pay. Eligible is not a promise of an award."
+   ],
+   "holdMs": 4578
+  },
+  {
+   "chapter": 2,
+   "atMs": 10333,
+   "kind": "caption",
+   "lines": [
+    "The SGO sent this family a link. The page says who is asking, what will happen, and that checking income is not a promise of a scholarship."
+   ],
+   "holdMs": 7645
+  },
+  {
+   "chapter": 2,
+   "atMs": 20333,
+   "kind": "caption",
+   "lines": [
+    "No password: a single-use code is emailed. In this sandbox emails land in the development outbox at /dev/mail."
+   ],
+   "holdMs": 6050
+  },
+  {
+   "chapter": 2,
+   "atMs": 30333,
+   "kind": "caption",
+   "lines": [
+    "Permission first, in plain words: who gets what, why and for how long. The exact wording and its version are stored."
+   ],
+   "holdMs": 6380
+  },
+  {
+   "chapter": 2,
+   "atMs": 40333,
+   "kind": "caption",
+   "lines": [
+    "Checking the box is the parent's written instruction to share (the consumer-directed design the FCRA calls for)."
+   ],
+   "holdMs": 6160
+  },
+  {
+   "chapter": 2,
+   "atMs": 48333,
+   "kind": "caption",
+   "lines": [
+    "The address decides the Texas county, and the county decides the income limit."
+   ],
+   "holdMs": 4290
+  },
+  {
+   "chapter": 2,
+   "atMs": 51333,
+   "kind": "caption",
+   "lines": [
+    "Resolved to Harris County. A ZIP that spans counties is never guessed: the family picks."
+   ],
+   "holdMs": 4840
+  },
+  {
+   "chapter": 2,
+   "atMs": 56333,
+   "kind": "caption",
+   "lines": [
+    "Household size follows the proposed household definition: the student and everyone living with them."
+   ],
+   "holdMs": 5500
+  },
+  {
+   "chapter": 2,
+   "atMs": 60333,
+   "kind": "caption",
+   "lines": [
+    "Shared custody is never guessed: if the student lives in two homes, the answers go to a reviewer."
+   ],
+   "holdMs": 5335
+  },
+  {
+   "chapter": 2,
+   "atMs": 66333,
+   "kind": "caption",
+   "lines": [
+    "Upload, or connect a payroll or bank account (simulated here)."
+   ],
+   "holdMs": 3410
+  },
+  {
+   "chapter": 2,
+   "atMs": 71333,
+   "kind": "caption",
+   "lines": [
+    "A 2025 W-2, synthetic. It is a PDF with a text layer, so it is read right away; nobody has to type it in."
+   ],
+   "holdMs": 5775
+  },
+  {
+   "chapter": 2,
+   "atMs": 77333,
+   "kind": "caption",
+   "lines": [
+    "A W-2 shows wages only, so the parent also signs that the household had no other income."
+   ],
+   "holdMs": 4840
+  },
+  {
+   "chapter": 2,
+   "atMs": 84333,
+   "kind": "caption",
+   "lines": [
+    "Sent. The engine checks the W-2 and the statement against the limit for the family's county."
+   ],
+   "holdMs": 5060
+  },
+  {
+   "chapter": 2,
+   "atMs": 87333,
+   "kind": "caption",
+   "lines": [
+    "Decided on the spot, with no person needed: the household's 2025 income is under the income limit for its county."
+   ],
+   "holdMs": 6215
+  },
+  {
+   "chapter": 2,
+   "atMs": 95333,
+   "kind": "caption",
+   "lines": [
+    "The limit is provisional, and being eligible is not a promise of a scholarship. Families never pay."
+   ],
+   "holdMs": 5445
+  },
+  {
+   "chapter": 3,
+   "atMs": 0,
+   "kind": "card",
+   "lines": [
+    "Chapter 3: The SGO dashboard",
+    "What a scholarship organization buys: the queue, the decisions, human review, evidence packs, giving records and the API.",
+    "Signed in as the owner of “Demo: Lone Star Scholarship Fund (sandbox)”, a fictional sandbox SGO."
+   ],
+   "holdMs": 9912
+  },
+  {
+   "chapter": 3,
+   "atMs": 11167,
+   "kind": "caption",
+   "lines": [
+    "Home: what needs attention — cases waiting for a reviewer, donors who need donor numbers, setup steps left. Limits are provisional; eligible is not an award."
+   ],
+   "holdMs": 8635
+  },
+  {
+   "chapter": 3,
+   "atMs": 21167,
+   "kind": "caption",
+   "lines": [
+    "Every family the SGO asked to verify, with status and the SGO's own reference."
+   ],
+   "holdMs": 4290
+  },
+  {
+   "chapter": 3,
+   "atMs": 28167,
+   "kind": "caption",
+   "lines": [
+    "The family from chapter 2. Their W-2 was read and the engine decided: eligible by the direct method, decided automatically."
+   ],
+   "holdMs": 6765
+  },
+  {
+   "chapter": 3,
+   "atMs": 36167,
+   "kind": "caption",
+   "lines": [
+    "The limit used is labeled PROVISIONAL (HUD-derived). Its source, table version and effective date are recorded with the decision."
+   ],
+   "holdMs": 7095
+  },
+  {
+   "chapter": 3,
+   "atMs": 44167,
+   "kind": "caption",
+   "lines": [
+    "Every decided case has an evidence pack: a PDF for people and a signed JSON record for machines. Downloads are audited."
+   ],
+   "holdMs": 6545
+  },
+  {
+   "chapter": 3,
+   "atMs": 53167,
+   "kind": "caption",
+   "lines": [
+    "The evidence pack PDF: decision, method, household, area, the limit, its source and both readings."
+   ],
+   "holdMs": 5390
+  },
+  {
+   "chapter": 3,
+   "atMs": 62167,
+   "kind": "caption",
+   "lines": [
+    "Extracted fields, file hashes instead of raw files, and the consent record with its version and timestamp."
+   ],
+   "holdMs": 5830
+  },
+  {
+   "chapter": 3,
+   "atMs": 71167,
+   "kind": "caption",
+   "lines": [
+    "The same facts as a signed JSON record (Ed25519). Anyone can check it against /.well-known/jwks.json with npm run evidence:verify."
+   ],
+   "holdMs": 7150
+  },
+  {
+   "chapter": 3,
+   "atMs": 79167,
+   "kind": "caption",
+   "lines": [
+    "The review queue: what the engine could not decide, oldest first, each with a short reason."
+   ],
+   "holdMs": 5005
+  },
+  {
+   "chapter": 3,
+   "atMs": 86167,
+   "kind": "caption",
+   "lines": [
+    "Starr County. The proposed rule can be read two ways, and here the readings differ: $92,880 versus $201,000 for two people."
+   ],
+   "holdMs": 6765
+  },
+  {
+   "chapter": 3,
+   "atMs": 93167,
+   "kind": "caption",
+   "lines": [
+    "This household's income falls between them. The engine decides only where both readings agree, so a person decides this one."
+   ],
+   "holdMs": 6820
+  },
+  {
+   "chapter": 3,
+   "atMs": 102167,
+   "kind": "caption",
+   "lines": [
+    "Another case from the queue: a phone photo of a W-2. Photos have no text layer, so nothing is guessed from it."
+   ],
+   "holdMs": 6050
+  },
+  {
+   "chapter": 3,
+   "atMs": 109167,
+   "kind": "caption",
+   "lines": [
+    "The reviewer opens the file. Opening it is written to the audit log."
+   ],
+   "holdMs": 3740
+  },
+  {
+   "chapter": 3,
+   "atMs": 114167,
+   "kind": "caption",
+   "lines": [
+    "The reviewer keys the figure from the photo: 2025 W-2 wages, box 1."
+   ],
+   "holdMs": 3685
+  },
+  {
+   "chapter": 3,
+   "atMs": 121167,
+   "kind": "caption",
+   "lines": [
+    "The engine decides again with the keyed figure: eligible, direct method. The evidence pack records that a reviewer keyed it."
+   ],
+   "holdMs": 6820
+  },
+  {
+   "chapter": 3,
+   "atMs": 129167,
+   "kind": "caption",
+   "lines": [
+    "Donations: each gift's designated amount, kept separate from any fee."
+   ],
+   "holdMs": 3795
+  },
+  {
+   "chapter": 3,
+   "atMs": 134167,
+   "kind": "caption",
+   "lines": [
+    "Acknowledgments: one per donor per year, with a unique donor number from the IRS SGO portal — never invented."
+   ],
+   "holdMs": 5995
+  },
+  {
+   "chapter": 3,
+   "atMs": 141167,
+   "kind": "caption",
+   "lines": [
+    "The IRS report, due February 28."
+   ],
+   "holdMs": 3000
+  },
+  {
+   "chapter": 3,
+   "atMs": 145167,
+   "kind": "caption",
+   "lines": [
+    "Developers: test API keys (stored only as hashes) and webhook endpoints with a log of every signed delivery."
+   ],
+   "holdMs": 5940
+  },
+  {
+   "chapter": 3,
+   "atMs": 152167,
+   "kind": "caption",
+   "lines": [
+    "The API docs: create a verification, read it, get a signed webhook when it is decided."
+   ],
+   "holdMs": 4730
+  },
+  {
+   "chapter": 4,
+   "atMs": 0,
+   "kind": "card",
+   "lines": [
+    "Chapter 4: A donor gives",
+    "Individuals only, to an SGO on the list.",
+    "Before January 1, 2027 gifts work in the sandbox and are plainly marked not credit-eligible."
+   ],
+   "holdMs": 6174
+  },
+  {
+   "chapter": 4,
+   "atMs": 7233,
+   "kind": "caption",
+   "lines": [
+    "Search is limited to listed SGOs. Until the IRS publishes its list, the list is our provisional one — and it says so."
+   ],
+   "holdMs": 6435
+  },
+  {
+   "chapter": 4,
+   "atMs": 20233,
+   "kind": "caption",
+   "lines": [
+    "The tax-math panel: $1,700 cap, joint returns, state-credit reduction, nonrefundable, five-year carryforward. A preview, never tax advice."
+   ],
+   "holdMs": 7590
+  },
+  {
+   "chapter": 4,
+   "atMs": 28233,
+   "kind": "caption",
+   "lines": [
+    "The banner: a sandbox gift, not credit-eligible yet. The credit starts January 1, 2027, and the list is provisional."
+   ],
+   "holdMs": 6380
+  },
+  {
+   "chapter": 4,
+   "atMs": 38233,
+   "kind": "caption",
+   "lines": [
+    "Name and address for the acknowledgment and the IRS report. No Social Security number or TIN is ever collected."
+   ],
+   "holdMs": 6105
+  },
+  {
+   "chapter": 4,
+   "atMs": 44233,
+   "kind": "caption",
+   "lines": [
+    "Individuals only; no earmarking for a named student; and the designation in exact words, made at the time of payment."
+   ],
+   "holdMs": 6435
+  },
+  {
+   "chapter": 4,
+   "atMs": 55233,
+   "kind": "caption",
+   "lines": [
+    "The designation is irrevocable; the exact words and their hash are stored. No self-serve refund."
+   ],
+   "holdMs": 5280
+  },
+  {
+   "chapter": 4,
+   "atMs": 60233,
+   "kind": "caption",
+   "lines": [
+    "The designated amount and any fee are always separate lines. With the fee structure at none, there is no fee at all."
+   ],
+   "holdMs": 6380
+  },
+  {
+   "chapter": 4,
+   "atMs": 67233,
+   "kind": "caption",
+   "lines": [
+    "Sandbox payment with a test card number: no money moves."
+   ],
+   "holdMs": 3080
+  },
+  {
+   "chapter": 4,
+   "atMs": 73233,
+   "kind": "caption",
+   "lines": [
+    "The immediate receipt — not the official acknowledgment, which the SGO sends by January 31 with the unique donor number."
+   ],
+   "holdMs": 6600
+  },
+  {
+   "chapter": 4,
+   "atMs": 81233,
+   "kind": "caption",
+   "lines": [
+    "The receipt email, as the development outbox recorded it."
+   ],
+   "holdMs": 3135
+  },
+  {
+   "chapter": 5,
+   "atMs": 0,
+   "kind": "card",
+   "lines": [
+    "Chapter 5: The camp handoff",
+    "A fictional summer camp's checkout with a “Pay with a scholarship” button.",
+    "The camp pays the success fee on its own invoice. The family never pays; scholarship funds are never touched."
+   ],
+   "holdMs": 8442
+  },
+  {
+   "chapter": 5,
+   "atMs": 9033,
+   "kind": "caption",
+   "lines": [
+    "Camp Cedar Creek is a fictional booking site that installs the real embed script. Pick a session."
+   ],
+   "holdMs": 5335
+  },
+  {
+   "chapter": 5,
+   "atMs": 16033,
+   "kind": "caption",
+   "lines": [
+    "At checkout the family can pay with a scholarship. The camp's page receives events as the handoff moves."
+   ],
+   "holdMs": 5720
+  },
+  {
+   "chapter": 5,
+   "atMs": 25033,
+   "kind": "caption",
+   "lines": [
+    "The family's handoff page: the spot is held until a stated deadline. Free for families; no promise of a scholarship."
+   ],
+   "holdMs": 6380
+  },
+  {
+   "chapter": 5,
+   "atMs": 34033,
+   "kind": "caption",
+   "lines": [
+    "The camp's partner portal. Booking CCC-DEMO-0001 (seeded): that family submitted, so the spot is held while the SGO reviews."
+   ],
+   "holdMs": 6820
+  },
+  {
+   "chapter": 5,
+   "atMs": 43033,
+   "kind": "caption",
+   "lines": [
+    "On the SGO side, the reviewer confirms that family's SNAP letter."
+   ],
+   "holdMs": 3575
+  },
+  {
+   "chapter": 5,
+   "atMs": 55033,
+   "kind": "caption",
+   "lines": [
+    "Eligible. An award is a separate, explicit decision of the SGO — never automatic after verification."
+   ],
+   "holdMs": 5500
+  },
+  {
+   "chapter": 5,
+   "atMs": 64033,
+   "kind": "caption",
+   "lines": [
+    "Back in the camp's portal, CCC-DEMO-0001 now reads Awarded. The camp's success fee goes on its own invoice."
+   ],
+   "holdMs": 5885
+  },
+  {
+   "chapter": 6,
+   "atMs": 0,
+   "kind": "card",
+   "lines": [
+    "Chapter 6: Apply at any vendor",
+    "A family asks its scholarship organization to pay a school, tutor or program, even one that has never heard of Passport.",
+    "The organization decides; nothing is promised. The payment rules are proposed, not final. In the sandbox no money moves."
+   ],
+   "holdMs": 10962
+  },
+  {
+   "chapter": 6,
+   "atMs": 12100,
+   "kind": "caption",
+   "lines": [
+    "A link from the tutor's page opens /apply with the provider's name, price and invoice number filled in. The tutor never signed up for anything."
+   ],
+   "holdMs": 7865
+  },
+  {
+   "chapter": 6,
+   "atMs": 25100,
+   "kind": "caption",
+   "lines": [
+    "This family verified its income with Lone Star earlier. It picks the student and names the provider: nobody has heard of Sunrise Math Lab."
+   ],
+   "holdMs": 7590
+  },
+  {
+   "chapter": 6,
+   "atMs": 34100,
+   "kind": "caption",
+   "lines": [
+    "The amount is the provider's own price for this student, with no markup. Kinds of expense follow the words of section 530(b)(3)(A)."
+   ],
+   "holdMs": 7205
+  },
+  {
+   "chapter": 6,
+   "atMs": 42100,
+   "kind": "caption",
+   "lines": [
+    "Organizations that take requests from Texas families. The family already verified with this one."
+   ],
+   "holdMs": 5280
+  },
+  {
+   "chapter": 6,
+   "atMs": 52100,
+   "kind": "caption",
+   "lines": [
+    "The invoice, a synthetic PDF, attached from the phone."
+   ],
+   "holdMs": 3000
+  },
+  {
+   "chapter": 6,
+   "atMs": 56100,
+   "kind": "caption",
+   "lines": [
+    "Income is checked once. This family already has an eligible result with Lone Star, so nothing is uploaded again."
+   ],
+   "holdMs": 6160
+  },
+  {
+   "chapter": 6,
+   "atMs": 65100,
+   "kind": "caption",
+   "lines": [
+    "The family's statement in exact words: not related to the provider, no double payment, any excess goes back. Sending promises nothing."
+   ],
+   "holdMs": 7370
+  },
+  {
+   "chapter": 6,
+   "atMs": 74100,
+   "kind": "caption",
+   "lines": [
+    "Sent. Lone Star is reviewing it: not an approval yet, and the family never pays a fee."
+   ],
+   "holdMs": 4730
+  },
+  {
+   "chapter": 6,
+   "atMs": 80100,
+   "kind": "caption",
+   "lines": [
+    "Lone Star's request queue: the new request, a possible duplicate, and a camp the proposed rules do not settle."
+   ],
+   "holdMs": 6050
+  },
+  {
+   "chapter": 6,
+   "atMs": 89100,
+   "kind": "caption",
+   "lines": [
+    "The SGO sees everything: the student, the provider as the family typed it, the invoice, the income check and the duplicate check."
+   ],
+   "holdMs": 7095
+  },
+  {
+   "chapter": 6,
+   "atMs": 100100,
+   "kind": "caption",
+   "lines": [
+    "To pay a provider directly, the organization first records its own check of it, with the basis in its own words."
+   ],
+   "holdMs": 6160
+  },
+  {
+   "chapter": 6,
+   "atMs": 108100,
+   "kind": "caption",
+   "lines": [
+    "Approving is the organization's own decision: an amount no higher than the price, and one of the payment routes in the proposed rules."
+   ],
+   "holdMs": 7370
+  },
+  {
+   "chapter": 6,
+   "atMs": 118100,
+   "kind": "caption",
+   "lines": [
+    "Approved. The tutor gets a single-use payment link by email. No account and no integration on its side."
+   ],
+   "holdMs": 5665
+  },
+  {
+   "chapter": 6,
+   "atMs": 126100,
+   "kind": "caption",
+   "lines": [
+    "The tutor's page: who wants to pay it, how much, for which student and invoice. Nothing about the family's income."
+   ],
+   "holdMs": 6270
+  },
+  {
+   "chapter": 6,
+   "atMs": 133100,
+   "kind": "caption",
+   "lines": [
+    "It states in its own words: not related to the student, the amount is its real price, and any excess goes back to the organization."
+   ],
+   "holdMs": 7205
+  },
+  {
+   "chapter": 6,
+   "atMs": 144100,
+   "kind": "caption",
+   "lines": [
+    "Accepted. In the sandbox the payout is simulated: no money moves. The standard payout has no fee."
+   ],
+   "holdMs": 5335
+  },
+  {
+   "chapter": 6,
+   "atMs": 152100,
+   "kind": "caption",
+   "lines": [
+    "The payout is on its way. A sandbox payout settles after a simulated delay; here it is made to arrive now."
+   ],
+   "holdMs": 5830
+  },
+  {
+   "chapter": 6,
+   "atMs": 159100,
+   "kind": "caption",
+   "lines": [
+    "Paid and closed: the payment, its route and every fee (none here) stay in the record and the payments ledger."
+   ],
+   "holdMs": 5995
+  },
+  {
+   "chapter": 6,
+   "atMs": 166100,
+   "kind": "caption",
+   "lines": [
+    "The family's page now reads paid. It never handled the money, and never paid a fee."
+   ],
+   "holdMs": 4565
+  },
+  {
+   "chapter": 7,
+   "atMs": 0,
+   "kind": "card",
+   "lines": [
+    "Chapter 7: Your admin console",
+    "Platform-admin only: the legal switches, the income-limit table, and the audit log."
+   ],
+   "holdMs": 4500
+  },
+  {
+   "chapter": 7,
+   "atMs": 5667,
+   "kind": "caption",
+   "lines": [
+    "Gates & fees. The fee structure stays at none: the rules do not say how a platform fee on a 25F gift is treated."
+   ],
+   "holdMs": 6160
+  },
+  {
+   "chapter": 7,
+   "atMs": 12667,
+   "kind": "caption",
+   "lines": [
+    "Choosing another structure is refused without counsel's memo reference and date — and every change is audited."
+   ],
+   "holdMs": 6050
+  },
+  {
+   "chapter": 7,
+   "atMs": 20667,
+   "kind": "caption",
+   "lines": [
+    "Live gifts stay off until you turn them on, after the credit date and the memo."
+   ],
+   "holdMs": 4345
+  },
+  {
+   "chapter": 7,
+   "atMs": 26667,
+   "kind": "caption",
+   "lines": [
+    "The income-limit table every decision uses: HUD FY 2026, provisional, 254 Texas counties. Swapping in the IRS table is one ingest job."
+   ],
+   "holdMs": 7370
+  },
+  {
+   "chapter": 7,
+   "atMs": 34667,
+   "kind": "caption",
+   "lines": [
+    "Look up any county: both readings for household sizes 1 to 8. Where they differ, incomes in between go to a person."
+   ],
+   "holdMs": 6325
+  },
+  {
+   "chapter": 7,
+   "atMs": 42667,
+   "kind": "caption",
+   "lines": [
+    "The audit log: every read of sensitive data and every change, newest first, never edited or deleted."
+   ],
+   "holdMs": 5500
+  },
+  {
+   "chapter": 8,
+   "atMs": 0,
+   "kind": "card",
+   "lines": [
+    "Chapter 8: What is real versus sandbox",
+    "Real: the income engine for all 254 counties, decisions, review, evidence packs, purchase requests and their records, the API, webhooks, the dashboards.",
+    "Sandbox stand-ins: payments, single-use cards and vendor payouts (no money moves), the payroll/bank rail, email (outbox), the SGO list (fictional).",
+    "Every limit is labeled provisional until the IRS publishes its table. The payment rules are proposed, not final."
+   ],
+   "holdMs": 18522
+  },
+  {
+   "chapter": 8,
+   "atMs": 18600,
+   "kind": "card",
+   "lines": [
+    "Only you can supply: Outside accounts and sign-offs",
+    "A Stripe account (on the parent's entity), a data-rail contract (Plaid, Argyle, Pinwheel or Truv), and a card-issuing and payout partner that brings a bank.",
+    "Counsel's memos: the fee structures, the FCRA posture, and which expenses qualify.",
+    "IRS SGO portal registration (by each SGO), a domain, and an email sender."
+   ],
+   "holdMs": 14448
+  },
+  {
+   "chapter": 8,
+   "atMs": 32600,
+   "kind": "card",
+   "lines": [
+    "Run it yourself: Three commands",
+    "npm install  ·  npm run db:seed  ·  npm run dev",
+    "Then open localhost:3000 — /sgo, /give, /demo/camp, /admin, /docs.",
+    "Sign-in codes appear at /dev/mail. See README.md and docs/how-it-works.md."
+   ],
+   "holdMs": 8568
+  }
+ ]
+}

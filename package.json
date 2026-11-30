@@ -20,7 +20,8 @@
     "db:reset": "node -e \"require('node:fs').rmSync((process.env.ECCA_DATA_DIR||'.data')+'/pglite',{recursive:true,force:true})\"",
     "worker": "tsx scripts/worker.ts",
     "ami:ingest": "tsx scripts/ami-ingest.ts",
-    "evidence:verify": "tsx scripts/verify-evidence.ts"
+    "evidence:verify": "tsx scripts/verify-evidence.ts",
+    "demo:voiceover": "tsx scripts/voiceover.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",

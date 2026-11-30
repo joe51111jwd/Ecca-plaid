@@ -94,8 +94,12 @@ export function aesGcmSeal(key: Buffer, plaintext: Uint8Array, aad?: Uint8Array)
   return { iv, ciphertext, tag: cipher.getAuthTag() };
 }
 
+/** GCM tags are always written at full length; Node would otherwise accept a tag cut down to 4 bytes. */
+const GCM_TAG_BYTES = 16;
+
 export function aesGcmOpen(key: Buffer, sealed: Sealed, aad?: Uint8Array): Buffer {
-  const decipher = createDecipheriv("aes-256-gcm", key, sealed.iv);
+  if (sealed.tag.length !== GCM_TAG_BYTES) throw new Error("Invalid authentication tag");
+  const decipher = createDecipheriv("aes-256-gcm", key, sealed.iv, { authTagLength: GCM_TAG_BYTES });
   if (aad) decipher.setAAD(aad);
   decipher.setAuthTag(sealed.tag);
   return Buffer.concat([decipher.update(sealed.ciphertext), decipher.final()]);

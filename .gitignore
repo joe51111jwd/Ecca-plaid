@@ -50,3 +50,6 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 /blob-report/
+
+# narration cache for the walkthrough video (scripts/voiceover.ts)
+/.voiceover/
