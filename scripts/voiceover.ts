@@ -9,7 +9,8 @@
  * am_michael), --speed <n> (default 1.08), --models <dir> (where the voice model is kept), --cache <dir> (default
  * .voiceover), --uv / --ffmpeg <path>.
  *
- * How it works. The voice is Kokoro, an open-source model that runs on this machine (scripts/voiceover/tts.py, run
+ * How it works. The times in the timeline are first corrected from the picture (scripts/voiceover/align.py: the
+ * recorder's clock can run a second or more ahead of the recorded video). The voice is Kokoro, an open-source model that runs on this machine (scripts/voiceover/tts.py, run
  * with `uv`): no account, and no text leaves the computer. One clip is made per card or caption and kept in the
  * cache, so only changed lines are spoken again. A line that takes longer to say than its screen lasts gets the
  * time it needs: the picture is held still at the end of that caption's reading pause, and everything after it moves
@@ -34,6 +35,8 @@ export const LEAD_MS = 300;
 export const GAP_MS = 350;
 /** Silence left after the last line. */
 export const TAIL_MS = 800;
+/** How loud the narration is in the finished video (the usual level for speech online). */
+const LOUDNESS_LUFS = -16;
 /** The picture is held this long before the end of a caption's reading pause, where the screen is sure to be still. */
 const HOLD_MARGIN_MS = 600;
 
@@ -249,11 +252,20 @@ async function main(): Promise<void> {
   if (probe(ffprobe, video, "stream=codec_type", "a") === "") copyFileSync(video, silent);
   else if (!existsSync(silent)) throw new Error(`${values.video} already has a narration and ${silent} is missing. Record it again, or restore the silent recording.`);
 
-  const whole = JSON.parse(readFileSync(resolve(values.timeline ?? join(dirname(video), "walkthrough-timeline.json")), "utf8")) as WalkthroughTimeline;
+  const noted = JSON.parse(readFileSync(resolve(values.timeline ?? join(dirname(video), "walkthrough-timeline.json")), "utf8")) as WalkthroughTimeline;
   const totalMs = Math.round(Number(probe(ffprobe, silent, "format=duration")) * 1000);
   const only = values.chapter === undefined ? null : Number(values.chapter);
-  const chapters = only === null ? whole.chapters : whole.chapters.filter((c) => c.id === only).map((c) => ({ ...c, startMs: 0 }));
-  if (chapters.length === 0) throw new Error(`Chapter ${values.chapter} is not in the timeline`);
+  const wanted = only === null ? noted.chapters : noted.chapters.filter((c) => c.id === only).map((c) => ({ ...c, startMs: 0 }));
+  if (wanted.length === 0) throw new Error(`Chapter ${values.chapter} is not in the timeline`);
+
+  // 0. The recorder's clock runs ahead of the picture by a second or more in places (see align.py), so the times
+  //    are measured from the picture itself before anything is fitted to them.
+  const measured = join(work, "timeline.json");
+  writeFileSync(measured, JSON.stringify({ ...noted, totalMs, chapters: wanted, entries: noted.entries.filter((e) => wanted.some((c) => c.id === e.chapter)) }));
+  const here = dirname(resolve(process.argv[1]!));
+  execFileSync(values.uv, ["run", "-q", join(here, "voiceover", "align.py"), "--video", silent, "--timeline", measured, "--ffmpeg", ffmpeg, "--write"], { stdio: "inherit" });
+  const whole = JSON.parse(readFileSync(measured, "utf8")) as WalkthroughTimeline;
+  const chapters = whole.chapters;
   const startOf = new Map(chapters.map((c) => [c.id, c.startMs]));
   const entries = whole.entries
     .filter((e) => startOf.has(e.chapter))
@@ -267,7 +279,7 @@ async function main(): Promise<void> {
   const items = [...new Map(entries.map((e) => [idOf(e.text), { id: idOf(e.text), text: e.text }])).values()];
   const itemsFile = join(work, "items.json");
   writeFileSync(itemsFile, JSON.stringify(items));
-  const tts = ["run", "-q", join(dirname(resolve(process.argv[1]!)), "voiceover", "tts.py"), "--items", itemsFile, "--out", clipDir, "--voice", values.voice, "--speed", values.speed];
+  const tts = ["run", "-q", join(here, "voiceover", "tts.py"), "--items", itemsFile, "--out", clipDir, "--voice", values.voice, "--speed", values.speed];
   if (values.models) tts.push("--models", resolve(values.models));
   execFileSync(values.uv, tts, { stdio: "inherit" });
   const clips = entries.map((e) => readWav(readFileSync(join(clipDir, `${idOf(e.text)}.wav`))));
@@ -288,7 +300,7 @@ async function main(): Promise<void> {
     const filters = [`trim=end_frame=${p.to - p.from}`, "setpts=PTS-STARTPTS", ...(p.hold > 0 ? [`tpad=stop_mode=clone:stop=${p.hold}`] : [])];
     const seek = Math.max(0, (p.from - 0.5) / FPS).toFixed(4);
     const read = ((p.to - p.from + 2) / FPS).toFixed(4);
-    await run(ffmpeg, ["-y", "-loglevel", "error", "-ss", seek, "-t", read, "-i", silent, "-vf", filters.join(","), "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "22", "-pix_fmt", "yuv420p", "-an", p.file]);
+    await run(ffmpeg, ["-y", "-loglevel", "error", "-ss", seek, "-t", read, "-i", silent, "-vf", filters.join(","), "-r", String(FPS), "-c:v", "libx264", "-preset", "medium", "-crf", "25", "-pix_fmt", "yuv420p", "-an", p.file]);
   });
 
   // 4. The voice track, then picture and voice together.
@@ -297,7 +309,7 @@ async function main(): Promise<void> {
   const list = join(work, "pieces.txt");
   writeFileSync(list, real.map((p) => `file '${p.file.replace(/'/g, "'\\''")}'`).join("\n"));
   const narrated = join(work, "narrated.mp4");
-  execFileSync(ffmpeg, ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", list, "-i", track, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", "-movflags", "+faststart", narrated]);
+  execFileSync(ffmpeg, ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", list, "-i", track, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", `pan=stereo|c0=c0|c1=c0,loudnorm=I=${LOUDNESS_LUFS}:TP=-1.5:LRA=11`, "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-movflags", "+faststart", narrated]);
   const madeMs = Math.round(Number(probe(ffprobe, narrated, "format=duration")) * 1000);
   if (Math.abs(madeMs - outMs) > 500) throw new Error(`The narrated video is ${madeMs} ms long; ${Math.round(outMs)} ms was planned`);
   copyFileSync(narrated, `${video}.part`);
