@@ -1,11 +1,13 @@
 # The walkthrough video
 
-- `passport-walkthrough.mp4` — the recorded walkthrough of the whole product (13:09; H.264, 1280x720, no audio). Title cards
-  between chapters explain what is coming; a caption bar at the bottom of every app screen says what is happening and
-  why the rule behind it exists.
+- `passport-walkthrough.mp4` — the recorded walkthrough of the whole product (15:38; H.264, 1280x720, with a spoken
+  narration). Title cards between chapters explain what is coming; a caption bar at the bottom of every app screen
+  says what is happening and why the rule behind it exists. The narrator reads every card and caption.
 - `walkthrough-script.md` — the same video as text: every card and caption with its timestamp.
-- `any-vendor.mp4` — chapter 6, "Apply at any vendor" (2:52), on its own with its title card (cut from the same
-  recording). The family and the provider are on a phone (390x844, padded to 1280x720); the SGO is on a desktop.
+- `walkthrough-timeline.json` — where each card and caption sits in the silent recording, as the recorder noted it.
+  `scripts/voiceover.ts` reads it to add the narration.
+- `any-vendor.mp4` — chapter 6, "Apply at any vendor" (3:05), on its own with its title card (cut from the same
+  recording, narrated the same way). The family and the provider are on a phone (390x844, padded to 1280x720); the SGO is on a desktop.
 
 Everything shown is synthetic sandbox data from `scripts/seed.ts`. No money moves, no email is sent.
 
@@ -45,10 +47,32 @@ APP_URL=http://localhost:3217 ECCA_DATA_DIR=.data-demo npm run db:seed
 # 2. The app on that data
 APP_URL=http://localhost:3217 ECCA_DATA_DIR=.data-demo NEXT_DIST_DIR=.next-demo npx next dev -p 3217
 
-# 3. Record (another terminal). Writes docs/demo/passport-walkthrough.mp4, docs/demo/walkthrough-script.md and,
-#    with --export, chapter 6 alone to docs/demo/any-vendor.mp4
+# 3. Record (another terminal). Writes docs/demo/passport-walkthrough.mp4 (silent), walkthrough-script.md,
+#    walkthrough-timeline.json and, with --export, chapter 6 alone to docs/demo/any-vendor.mp4
 npx tsx scripts/record-demo.ts --base-url http://localhost:3217 --data-dir .data-demo --keep --export 6=docs/demo/any-vendor.mp4
+
+# 4. Add the narration to both videos (rewrites them in place, and walkthrough-script.md with the new times)
+npm run demo:voiceover
+npm run demo:voiceover -- --video docs/demo/any-vendor.mp4 --chapter 6
 ```
+
+### The narration
+
+`scripts/voiceover.ts` reads every title card and caption aloud. The voice is Kokoro, an open-source model that runs
+on your own machine: no account, and no text is sent anywhere. It needs [`uv`](https://docs.astral.sh/uv/) (it runs
+the two Python helpers in `scripts/voiceover/`) and downloads the voice model once (about 350 MB, from Hugging Face,
+checked against a known hash) into `~/.cache/passport-voiceover`, or wherever `--models` points.
+
+- A line that takes longer to say than its screen lasts gets the time it needs: the picture is held still at the end
+  of that caption's reading pause, and everything after moves later. That is why the narrated video is longer than
+  the recording (15:38 against 13:09).
+- The recorder's clock can run a second or more ahead of the recorded video (about four seconds in the phone
+  chapter). `scripts/voiceover/align.py` therefore reads the caption bar out of the frames and uses the times it
+  sees. It prints what it found per chapter; a line it cannot find keeps its place relative to the line before.
+- How a written form is said (`$1,700`, `/dev/mail`, `FCRA`, `530(b)(3)(A)`) is the `SAY` list at the top of
+  `scripts/voiceover.ts`. To check a line without listening: `uv run scripts/voiceover/tts.py --phonemes "..."`.
+- Clips are kept in `.voiceover/clips` (not committed), so only changed lines are spoken again. The silent recording
+  is kept in `.voiceover/silent`, so the narration can be redone (`--voice`, `--speed`) without recording again.
 
 Options: `--chapters 0,1,4` records a subset (useful while editing captions; the output is then a partial cut, so
 point `--out` at a scratch directory), `--keep` keeps the raw per-chapter recordings, `--ffmpeg <path>` if ffmpeg is
@@ -58,7 +82,8 @@ seeded `family.nguyen@passport.test`), so `--chapters 6 --out <scratch dir>` rec
 A chapter can move between a phone and a desktop browser (`Recorder.device`); its parts are each padded to 1280x720
 and joined.
 
-Needs: Node, the Playwright Chromium browser (`npx playwright install chromium`), ffmpeg and ffprobe. Captions,
+Needs: Node, the Playwright Chromium browser (`npx playwright install chromium`), ffmpeg and ffprobe; `uv` for the
+narration. Captions,
 cards and the order of screens live in `scripts/record-demo.ts` (`chapters()`); reading time is
 `MS_PER_CHAR` (55 ms per character, at least 3 s per caption).
 

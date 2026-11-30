@@ -309,7 +309,7 @@ async function main(): Promise<void> {
   const list = join(work, "pieces.txt");
   writeFileSync(list, real.map((p) => `file '${p.file.replace(/'/g, "'\\''")}'`).join("\n"));
   const narrated = join(work, "narrated.mp4");
-  execFileSync(ffmpeg, ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", list, "-i", track, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", `pan=stereo|c0=c0|c1=c0,loudnorm=I=${LOUDNESS_LUFS}:TP=-1.5:LRA=11`, "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-movflags", "+faststart", narrated]);
+  execFileSync(ffmpeg, ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", list, "-i", track, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", `pan=stereo|c0=c0|c1=c0,loudnorm=I=${LOUDNESS_LUFS}:TP=-2:LRA=11,alimiter=limit=0.79:level=false`, "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-movflags", "+faststart", narrated]);
   const madeMs = Math.round(Number(probe(ffprobe, narrated, "format=duration")) * 1000);
   if (Math.abs(madeMs - outMs) > 500) throw new Error(`The narrated video is ${madeMs} ms long; ${Math.round(outMs)} ms was planned`);
   copyFileSync(narrated, `${video}.part`);
