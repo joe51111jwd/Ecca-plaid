@@ -1,12 +1,12 @@
 # The walkthrough video
 
-- `passport-walkthrough.mp4` — the recorded walkthrough of the whole product (15:38; H.264, 1280x720, with a spoken
+- `passport-walkthrough.mp4` — the recorded walkthrough of the whole product (16:01; H.264, 1280x720, with a spoken
   narration). Title cards between chapters explain what is coming; a caption bar at the bottom of every app screen
   says what is happening and why the rule behind it exists. The narrator reads every card and caption.
 - `walkthrough-script.md` — the same video as text: every card and caption with its timestamp.
 - `walkthrough-timeline.json` — where each card and caption sits in the silent recording, as the recorder noted it.
   `scripts/voiceover.ts` reads it to add the narration.
-- `any-vendor.mp4` — chapter 6, "Apply at any vendor" (3:05), on its own with its title card (cut from the same
+- `any-vendor.mp4` — chapter 6, "Apply at any vendor" (3:17), on its own with its title card (cut from the same
   recording, narrated the same way). The family and the provider are on a phone (390x844, padded to 1280x720); the SGO is on a desktop.
 
 Everything shown is synthetic sandbox data from `scripts/seed.ts`. No money moves, no email is sent.
@@ -73,7 +73,7 @@ Either way it needs [`uv`](https://docs.astral.sh/uv/) for the Python helpers in
 
 - A line that takes longer to say than its screen lasts gets the time it needs: the picture is held still at the end
   of that caption's reading pause, and everything after moves later. That is why the narrated video is longer than
-  the recording (15:38 against 13:09).
+  the recording (16:01 against 13:09).
 - The recorder's clock can run a second or more ahead of the recorded video (about four seconds in the phone
   chapter). `scripts/voiceover/align.py` therefore reads the caption bar out of the frames and uses the times it
   sees. It prints what it found per chapter; a line it cannot find keeps its place relative to the line before.
