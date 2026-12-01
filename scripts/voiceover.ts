@@ -7,7 +7,8 @@
  *
  * Options: --timeline <file> (default: walkthrough-timeline.json next to the video), --voice <name> (default
  * am_michael), --speed <n> (default 1.08), --models <dir> (where the voice model is kept), --cache <dir> (default
- * .voiceover), --uv / --ffmpeg <path>.
+ * .voiceover), --uv / --ffmpeg <path>, --clips <dir> (use clips made by a voice service instead of the built-in
+ * voice: one <id>.mp3 per line; the first run writes missing.json there, listing each line's id and its words).
  *
  * How it works. The times in the timeline are first corrected from the picture (scripts/voiceover/align.py: the
  * recorder's clock can run a second or more ahead of the recorded video). The voice is Kokoro, an open-source model that runs on this machine (scripts/voiceover/tts.py, run
@@ -78,6 +79,7 @@ const SAY: ReadonlyArray<readonly [RegExp, string]> = [
   [/\s*—\s*/g, ", "],
   [/\s*\(([^)]*)\)/g, ", $1,"],
   [/,\s*([.,;:!?])/g, "$1"],
+  [/\s+([.,;:!?])/g, "$1"],
   [/\s{2,}/g, " "],
 ];
 
@@ -233,6 +235,7 @@ async function main(): Promise<void> {
       voice: { type: "string", default: "am_michael" },
       speed: { type: "string", default: "1.08" },
       models: { type: "string" },
+      clips: { type: "string" },
       cache: { type: "string", default: ".voiceover" },
       uv: { type: "string", default: "uv" },
       ffmpeg: { type: "string", default: "ffmpeg" },
@@ -258,6 +261,21 @@ async function main(): Promise<void> {
   const wanted = only === null ? noted.chapters : noted.chapters.filter((c) => c.id === only).map((c) => ({ ...c, startMs: 0 }));
   if (wanted.length === 0) throw new Error(`Chapter ${values.chapter} is not in the timeline`);
 
+  // Clips made elsewhere (a voice service): they are used as they are, and the lines that have none are listed.
+  const idOf = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, 20);
+  const given = values.clips ? resolve(values.clips) : null;
+  const clipFile = (dir: string, id: string): string | undefined => ["wav", "mp3", "m4a"].map((ext) => join(dir, `${id}.${ext}`)).find((f) => existsSync(f));
+  if (given) {
+    const texts = noted.entries.filter((e) => wanted.some((c) => c.id === e.chapter)).map((e) => spokenText(e)).filter((t) => t.length > 0);
+    const missing = [...new Set(texts)].filter((text) => !clipFile(given, idOf(text))).map((text) => ({ id: idOf(text), text }));
+    if (missing.length > 0) {
+      mkdirSync(given, { recursive: true });
+      writeFileSync(join(given, "missing.json"), `${JSON.stringify(missing, null, 1)}\n`);
+      throw new Error(`${missing.length} line(s) have no clip in ${values.clips}. They are listed in missing.json there: add <id>.mp3 (or .wav, .m4a) for each and run this again.`);
+    }
+    rmSync(join(given, "missing.json"), { force: true });
+  }
+
   // 0. The recorder's clock runs ahead of the picture by a second or more in places (see align.py), so the times
   //    are measured from the picture itself before anything is fitted to them.
   const measured = join(work, "timeline.json");
@@ -274,14 +292,22 @@ async function main(): Promise<void> {
     .sort((a, b) => a.atMs - b.atMs);
 
   // 1. One clip per line (only lines not said before are made).
-  const clipDir = join(cache, "clips", `${values.voice}-${values.speed}`);
-  const idOf = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, 20);
+  const clipDir = given ? join(work, "clips") : join(cache, "clips", `${values.voice}-${values.speed}`);
   const items = [...new Map(entries.map((e) => [idOf(e.text), { id: idOf(e.text), text: e.text }])).values()];
-  const itemsFile = join(work, "items.json");
-  writeFileSync(itemsFile, JSON.stringify(items));
-  const tts = ["run", "-q", join(here, "voiceover", "tts.py"), "--items", itemsFile, "--out", clipDir, "--voice", values.voice, "--speed", values.speed];
-  if (values.models) tts.push("--models", resolve(values.models));
-  execFileSync(values.uv, tts, { stdio: "inherit" });
+  if (given) {
+    // Brought to the form the mixer reads, with the silence a service leaves before and after the words cut off.
+    mkdirSync(clipDir, { recursive: true });
+    const edge = "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB";
+    await pool(items, 4, async (item) => {
+      await run(ffmpeg, ["-y", "-loglevel", "error", "-i", clipFile(given, item.id)!, "-af", `${edge},areverse,${edge},areverse`, "-ar", String(SAMPLE_RATE), "-ac", "1", "-c:a", "pcm_s16le", join(clipDir, `${item.id}.wav`)]);
+    });
+  } else {
+    const itemsFile = join(work, "items.json");
+    writeFileSync(itemsFile, JSON.stringify(items));
+    const tts = ["run", "-q", join(here, "voiceover", "tts.py"), "--items", itemsFile, "--out", clipDir, "--voice", values.voice, "--speed", values.speed];
+    if (values.models) tts.push("--models", resolve(values.models));
+    execFileSync(values.uv, tts, { stdio: "inherit" });
+  }
   const clips = entries.map((e) => readWav(readFileSync(join(clipDir, `${idOf(e.text)}.wav`))));
 
   // 2. Fit the lines to the picture.
@@ -323,7 +349,7 @@ async function main(): Promise<void> {
   }
   rmSync(work, { recursive: true, force: true });
   const held = toMs(plan.freezes.reduce((sum, f) => sum + f.frames, 0));
-  console.log(`Wrote ${values.video} (${clock(madeMs)}): ${entries.length} lines spoken by ${values.voice}; the picture is held for ${clock(held)} in ${plan.freezes.length} places (the silent recording was ${clock(totalMs)}).`);
+  console.log(`Wrote ${values.video} (${clock(madeMs)}): ${entries.length} lines spoken by ${given ? `the clips in ${values.clips}` : values.voice}; the picture is held for ${clock(held)} in ${plan.freezes.length} places (the silent recording was ${clock(totalMs)}).`);
 }
 
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/voiceover.ts")) {
