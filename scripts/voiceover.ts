@@ -36,6 +36,10 @@ export const LEAD_MS = 300;
 export const GAP_MS = 350;
 /** Silence left after the last line. */
 export const TAIL_MS = 800;
+/** No pause inside a line is left longer than this. */
+export const MAX_PAUSE_MS = 500;
+/** Below this sample level (about -40 dB) a clip counts as silent. */
+const QUIET_LEVEL = 330;
 /** How loud the narration is in the finished video (the usual level for speech online). */
 const LOUDNESS_LUFS = -16;
 /** The picture is held this long before the end of a caption's reading pause, where the screen is sure to be still. */
@@ -189,6 +193,48 @@ export function writeWav(samples: Int16Array): Buffer {
   return Buffer.concat([header, Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength)]);
 }
 
+/**
+ * A clip with its pauses kept short: silence before the first word and after the last is cut, and no pause inside
+ * is longer than `maxPauseMs` (voice services sometimes leave pauses of several seconds). Only silence is removed.
+ */
+export function tightenPauses(samples: Int16Array, maxPauseMs = MAX_PAUSE_MS): Int16Array {
+  const win = SAMPLE_RATE / 100;
+  const count = Math.floor(samples.length / win);
+  const loud: boolean[] = [];
+  for (let w = 0; w < count; w++) {
+    let peak = 0;
+    for (let i = w * win; i < (w + 1) * win; i++) peak = Math.max(peak, Math.abs(samples[i]!));
+    loud.push(peak >= QUIET_LEVEL);
+  }
+  const first = loud.indexOf(true);
+  const last = loud.lastIndexOf(true);
+  if (first < 0) return samples;
+  const keep = Math.round(maxPauseMs / 10);
+  const half = Math.floor(keep / 2);
+  const parts: Int16Array[] = [];
+  let from = Math.max(0, first - 3);
+  let quietFrom = -1;
+  for (let w = first; w <= last; w++) {
+    if (!loud[w]) {
+      if (quietFrom < 0) quietFrom = w;
+      continue;
+    }
+    if (quietFrom >= 0 && w - quietFrom > keep) {
+      parts.push(samples.subarray(from * win, (quietFrom + half) * win));
+      from = w - half;
+    }
+    quietFrom = -1;
+  }
+  parts.push(samples.subarray(from * win, Math.min(count, last + 9) * win));
+  const out = new Int16Array(parts.reduce((sum, p) => sum + p.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
 /** One track the length of the video, each clip at its cue, raised to a steady level (peak just under full scale). */
 export function mixTrack(clips: readonly Int16Array[], cues: Plan["cues"], totalMs: number): Int16Array {
   const track = new Float32Array(Math.ceil((totalMs * SAMPLE_RATE) / 1000));
@@ -295,11 +341,10 @@ async function main(): Promise<void> {
   const clipDir = given ? join(work, "clips") : join(cache, "clips", `${values.voice}-${values.speed}`);
   const items = [...new Map(entries.map((e) => [idOf(e.text), { id: idOf(e.text), text: e.text }])).values()];
   if (given) {
-    // Brought to the form the mixer reads, with the silence a service leaves before and after the words cut off.
+    // Brought to the form the mixer reads.
     mkdirSync(clipDir, { recursive: true });
-    const edge = "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB";
     await pool(items, 4, async (item) => {
-      await run(ffmpeg, ["-y", "-loglevel", "error", "-i", clipFile(given, item.id)!, "-af", `${edge},areverse,${edge},areverse`, "-ar", String(SAMPLE_RATE), "-ac", "1", "-c:a", "pcm_s16le", join(clipDir, `${item.id}.wav`)]);
+      await run(ffmpeg, ["-y", "-loglevel", "error", "-i", clipFile(given, item.id)!, "-ar", String(SAMPLE_RATE), "-ac", "1", "-c:a", "pcm_s16le", join(clipDir, `${item.id}.wav`)]);
     });
   } else {
     const itemsFile = join(work, "items.json");
@@ -308,7 +353,7 @@ async function main(): Promise<void> {
     if (values.models) tts.push("--models", resolve(values.models));
     execFileSync(values.uv, tts, { stdio: "inherit" });
   }
-  const clips = entries.map((e) => readWav(readFileSync(join(clipDir, `${idOf(e.text)}.wav`))));
+  const clips = entries.map((e) => tightenPauses(readWav(readFileSync(join(clipDir, `${idOf(e.text)}.wav`)))));
 
   // 2. Fit the lines to the picture.
   const plan = planVoiceover(

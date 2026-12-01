@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FPS, GAP_MS, LEAD_MS, SAMPLE_RATE, mixTrack, planVoiceover, readWav, retime, speakable, spokenText, writeWav } from "./voiceover";
+import { FPS, GAP_MS, LEAD_MS, MAX_PAUSE_MS, SAMPLE_RATE, mixTrack, planVoiceover, readWav, retime, speakable, spokenText, tightenPauses, writeWav } from "./voiceover";
 
 describe("speakable", () => {
   it("spells out what the voice would stumble over", () => {
@@ -49,6 +49,26 @@ describe("planVoiceover", () => {
   it("copes with two marks at the same moment", () => {
     const plan = planVoiceover([{ atMs: 1000, holdMs: 0 }, { atMs: 1000, holdMs: 3000 }], [2000, 2000], 9000);
     expect(plan.cues[1]!.startMs).toBeGreaterThanOrEqual(plan.cues[0]!.startMs + 2000 + GAP_MS - 1000 / FPS);
+  });
+});
+
+describe("tightenPauses", () => {
+  const ms = (n: number): number => (n * SAMPLE_RATE) / 1000;
+  const tone = (n: number): number[] => Array.from({ length: ms(n) }, (_v, i) => (i % 2 === 0 ? 9000 : -9000));
+  const silence = (n: number): number[] => Array.from({ length: ms(n) }, () => 0);
+
+  it("cuts the silence around the words and shortens a long pause, keeping every word", () => {
+    const clip = Int16Array.from([...silence(700), ...tone(300), ...silence(4000), ...tone(200), ...silence(900)]);
+    const out = tightenPauses(clip);
+    const loud = (a: Int16Array): number => a.reduce((n, v) => n + (Math.abs(v) > 1000 ? 1 : 0), 0);
+    expect(loud(out)).toBe(loud(clip));
+    expect(out.length).toBeGreaterThanOrEqual(ms(300 + MAX_PAUSE_MS + 200));
+    expect(out.length).toBeLessThanOrEqual(ms(300 + MAX_PAUSE_MS + 200 + 150));
+  });
+
+  it("leaves a short pause alone", () => {
+    const clip = Int16Array.from([...tone(300), ...silence(300), ...tone(200)]);
+    expect(tightenPauses(clip).length).toBeGreaterThanOrEqual(ms(800));
   });
 });
 
