@@ -52,16 +52,24 @@ APP_URL=http://localhost:3217 ECCA_DATA_DIR=.data-demo NEXT_DIST_DIR=.next-demo 
 npx tsx scripts/record-demo.ts --base-url http://localhost:3217 --data-dir .data-demo --keep --export 6=docs/demo/any-vendor.mp4
 
 # 4. Add the narration to both videos (rewrites them in place, and walkthrough-script.md with the new times)
-npm run demo:voiceover
-npm run demo:voiceover -- --video docs/demo/any-vendor.mp4 --chapter 6
+npm run demo:voiceover -- --clips docs/demo/narration --tempo 1.08
+npm run demo:voiceover -- --clips docs/demo/narration --tempo 1.08 --video docs/demo/any-vendor.mp4 --chapter 6
 ```
 
 ### The narration
 
-`scripts/voiceover.ts` reads every title card and caption aloud. The voice is Kokoro, an open-source model that runs
-on your own machine: no account, and no text is sent anywhere. It needs [`uv`](https://docs.astral.sh/uv/) (it runs
-the two Python helpers in `scripts/voiceover/`) and downloads the voice model once (about 350 MB, from Hugging Face,
-checked against a known hash) into `~/.cache/passport-voiceover`, or wherever `--models` points.
+`scripts/voiceover.ts` puts a spoken line on every title card and caption. There are two voices to choose from:
+
+- **The clips in `docs/demo/narration/`** (what the committed videos use): one mp3 per line, made with Higgsfield
+  (model Seed Audio, voice preset "Holden"), named by a hash of the line's words. `--clips docs/demo/narration` uses
+  them. When a card or caption is reworded, its clip no longer matches: the run stops and writes `missing.json` in
+  that folder with the id and words of each line that needs a clip. Make those clips with the same voice, save them
+  as `<id>.mp3`, and run again. `--tempo 1.08` plays the clips 8% faster (that voice speaks slowly), pitch unchanged.
+- **The built-in voice** (no `--clips`): Kokoro, an open-source model that runs on your own machine: no account, no
+  cost, and no text is sent anywhere. It downloads the voice model once (about 350 MB, from Hugging Face, checked
+  against a known hash) into `~/.cache/passport-voiceover`, or wherever `--models` points.
+
+Either way it needs [`uv`](https://docs.astral.sh/uv/) for the Python helpers in `scripts/voiceover/`.
 
 - A line that takes longer to say than its screen lasts gets the time it needs: the picture is held still at the end
   of that caption's reading pause, and everything after moves later. That is why the narrated video is longer than
@@ -71,8 +79,10 @@ checked against a known hash) into `~/.cache/passport-voiceover`, or wherever `-
   sees. It prints what it found per chapter; a line it cannot find keeps its place relative to the line before.
 - How a written form is said (`$1,700`, `/dev/mail`, `FCRA`, `530(b)(3)(A)`) is the `SAY` list at the top of
   `scripts/voiceover.ts`. To check a line without listening: `uv run scripts/voiceover/tts.py --phonemes "..."`.
-- Clips are kept in `.voiceover/clips` (not committed), so only changed lines are spoken again. The silent recording
-  is kept in `.voiceover/silent`, so the narration can be redone (`--voice`, `--speed`) without recording again.
+- A pause inside a line is never left longer than about a third of a second (`MAX_PAUSE_MS`): voice services
+  sometimes leave pauses of several seconds.
+- The built-in voice's clips are kept in `.voiceover/clips` (not committed), so only changed lines are spoken again.
+  The silent recording is kept in `.voiceover/silent`, so the narration can be redone without recording again.
 
 Options: `--chapters 0,1,4` records a subset (useful while editing captions; the output is then a partial cut, so
 point `--out` at a scratch directory), `--keep` keeps the raw per-chapter recordings, `--ffmpeg <path>` if ffmpeg is

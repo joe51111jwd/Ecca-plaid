@@ -8,7 +8,8 @@
  * Options: --timeline <file> (default: walkthrough-timeline.json next to the video), --voice <name> (default
  * am_michael), --speed <n> (default 1.08), --models <dir> (where the voice model is kept), --cache <dir> (default
  * .voiceover), --uv / --ffmpeg <path>, --clips <dir> (use clips made by a voice service instead of the built-in
- * voice: one <id>.mp3 per line; the first run writes missing.json there, listing each line's id and its words).
+ * voice: one <id>.mp3 per line; the first run writes missing.json there, listing each line's id and its words),
+ * --tempo <n> (with --clips: play the clips this much faster, pitch unchanged; default 1).
  *
  * How it works. The times in the timeline are first corrected from the picture (scripts/voiceover/align.py: the
  * recorder's clock can run a second or more ahead of the recorded video). The voice is Kokoro, an open-source model that runs on this machine (scripts/voiceover/tts.py, run
@@ -37,7 +38,7 @@ export const GAP_MS = 350;
 /** Silence left after the last line. */
 export const TAIL_MS = 800;
 /** No pause inside a line is left longer than this. */
-export const MAX_PAUSE_MS = 500;
+export const MAX_PAUSE_MS = 350;
 /** Below this sample level (about -40 dB) a clip counts as silent. */
 const QUIET_LEVEL = 330;
 /** How loud the narration is in the finished video (the usual level for speech online). */
@@ -282,6 +283,7 @@ async function main(): Promise<void> {
       speed: { type: "string", default: "1.08" },
       models: { type: "string" },
       clips: { type: "string" },
+      tempo: { type: "string", default: "1" },
       cache: { type: "string", default: ".voiceover" },
       uv: { type: "string", default: "uv" },
       ffmpeg: { type: "string", default: "ffmpeg" },
@@ -344,7 +346,7 @@ async function main(): Promise<void> {
     // Brought to the form the mixer reads.
     mkdirSync(clipDir, { recursive: true });
     await pool(items, 4, async (item) => {
-      await run(ffmpeg, ["-y", "-loglevel", "error", "-i", clipFile(given, item.id)!, "-ar", String(SAMPLE_RATE), "-ac", "1", "-c:a", "pcm_s16le", join(clipDir, `${item.id}.wav`)]);
+      await run(ffmpeg, ["-y", "-loglevel", "error", "-i", clipFile(given, item.id)!, "-af", `atempo=${Number(values.tempo)}`, "-ar", String(SAMPLE_RATE), "-ac", "1", "-c:a", "pcm_s16le", join(clipDir, `${item.id}.wav`)]);
     });
   } else {
     const itemsFile = join(work, "items.json");
