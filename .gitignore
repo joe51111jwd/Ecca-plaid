@@ -55,3 +55,24 @@ next-env.d.ts
 /.voiceover/
 __pycache__/
 /docs/demo/narration/missing.json
+
+# agent-framework baseline
+.env
+.env.*
+*.key
+node_modules/
+.venv/
+venv/
+vendor/
+dist/
+build/
+out/
+coverage/
+.next/
+.cache/
+*.log
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/settings.json
+*.swp
