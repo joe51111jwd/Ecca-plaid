@@ -79,6 +79,22 @@ waiting provider's payment-page URL.
 
 Sign-in is rate-limited per address (5 emails per 15 minutes) and per network; if you are told to wait, wait.
 
+
+### Showing it to someone without the code (a temporary hosted copy)
+
+The same three commands run on any Linux machine that gives the port a public address (a Vercel Sandbox, a small VM
+behind a tunnel). Two variables make the dev server accept that address:
+
+```bash
+npm ci && npm run db:seed
+APP_URL=https://<public-host> NEXT_ALLOWED_ORIGINS=<public-host> npx next dev -p 3000 -H 0.0.0.0
+```
+
+`APP_URL` puts the public address in emailed links; `NEXT_ALLOWED_ORIGINS` (hostnames, comma-separated, no scheme)
+lets Next.js serve its dev assets and accept server actions under it. This is the development server with the
+development outbox open: anyone with the address can sign in as any demo account, so it is for synthetic demo data
+only. A lasting public deployment needs the production setup under [Deploying](#deploying-vercel--postgres--cron-or-a-worker).
+
 ## Tests
 
 ```bash
