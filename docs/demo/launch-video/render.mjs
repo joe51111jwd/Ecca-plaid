@@ -21,7 +21,7 @@ const scale = Number(args.scale ?? 1);
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: scale });
-await page.goto(pathToFileURL(join(here, 'index.html')).href);
+await page.goto(pathToFileURL(join(here, 'index.html')).href + `?bpm=${args.bpm ?? 118.1}&offset=${args.offset ?? -0.034}`);
 await page.evaluate(() => window.ready);
 const dur = await page.evaluate(() => window.DUR);
 
@@ -36,19 +36,26 @@ if (args.stills) {
   process.exit(0);
 }
 
+// Motion blur: each output frame is the average of `mb` sub-frames spread over a 180-degree shutter (half a frame),
+// the way a film camera smears fast movement. --mb 1 turns it off.
+const mb = Number(args.mb ?? 4);
 const work = mkdtempSync(join(tmpdir(), 'passport-film-'));
 const silent = join(work, 'silent.mp4');
-const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-i', '-',
-  '-vf', scale !== 1 ? 'scale=1920:1080:flags=lanczos' : 'null',
-  '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-pix_fmt', 'yuv420p', '-r', String(fps), silent], { stdio: ['pipe', 'inherit', 'inherit'] });
+const blur = mb > 1 ? `tmix=frames=${mb},select='eq(mod(n\\,${mb})\\,${mb - 1})',setpts=N/${fps}/TB` : 'null';
+const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps * mb), '-i', '-',
+  '-vf', [blur, scale !== 1 ? 'scale=1920:1080:flags=lanczos' : null].filter(Boolean).join(','),
+  '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-r', String(fps), silent], { stdio: ['pipe', 'inherit', 'inherit'] });
 
 const frames = Math.round(dur * fps);
 const t0 = Date.now();
 for (let f = 0; f < frames; f++) {
-  await page.evaluate(t => window.render(t), f / fps);
-  const buf = await page.screenshot({ type: 'png' });
-  if (!ff.stdin.write(buf)) await new Promise(r => ff.stdin.once('drain', r));
-  if (f % fps === 0) process.stdout.write(`\r${(f / fps).toFixed(0)}s / ${dur}s  (${((Date.now() - t0) / 1000).toFixed(0)}s elapsed)`);
+  for (let k = 0; k < mb; k++) {
+    const t = Math.max(0, f / fps + (mb > 1 ? (k / (mb - 1) - 0.5) * 0.5 / fps : 0));
+    await page.evaluate(t => window.render(t), t);
+    const buf = await page.screenshot({ type: 'png' });
+    if (!ff.stdin.write(buf)) await new Promise(r => ff.stdin.once('drain', r));
+  }
+  if (f % fps === 0) process.stdout.write(`\r${(f / fps).toFixed(0)}s / ${dur.toFixed(1)}s  (${((Date.now() - t0) / 1000).toFixed(0)}s elapsed)`);
 }
 ff.stdin.end();
 await new Promise((r, j) => ff.on('close', c => (c ? j(new Error('ffmpeg ' + c)) : r())));
@@ -60,5 +67,13 @@ console.log('\nframes done');
 const cues = join(work, 'cues.json'), wav = join(work, 'sfx.wav');
 writeFileSync(cues, JSON.stringify({ dur, cues: sfx }));
 execFileSync('python3', ['-I', join(here, 'sfx.py'), cues, wav], { stdio: 'inherit' });
-execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', silent, '-i', wav, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], { stdio: 'inherit' });
+// Music under the effects. The film's beat grid (--bpm, --offset) has to match the track: by default music.mp3 from
+// its start. With another track, pass --music path, --music-start (seconds into the track that play at 0:00) and
+// --music-vol (club masters are louder; 0.55 sits well).
+const music = resolve(args.music ?? join(here, 'music.mp3'));
+const mStart = Number(args['music-start'] ?? 0), mVol = Number(args['music-vol'] ?? 0.92);
+const fadeIn = mStart > 0 ? `afade=t=in:st=0:d=0.25,` : '';
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', silent, '-ss', String(mStart), '-i', music, '-i', wav,
+  '-filter_complex', `[1:a]atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS,${fadeIn}afade=t=out:st=${(dur - 1.6).toFixed(3)}:d=1.6,volume=${mVol}[m];[2:a]volume=0.5[s];[m][s]amix=inputs=2:normalize=0,alimiter=limit=0.95[a]`,
+  '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], { stdio: 'inherit' });
 console.log('wrote', out);
