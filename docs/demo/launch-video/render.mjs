@@ -21,7 +21,7 @@ const scale = Number(args.scale ?? 1);
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: scale });
-await page.goto(pathToFileURL(join(here, 'index.html')).href + `?bpm=${args.bpm ?? 118.1}&offset=${args.offset ?? -0.034}`);
+await page.goto(pathToFileURL(join(here, 'index.html')).href + `?bpm=${args.bpm ?? 118.1}&offset=${args.offset ?? -0.034}${args.boost ? '&boost=1' : ''}`);
 await page.evaluate(() => window.ready);
 const dur = await page.evaluate(() => window.DUR);
 
@@ -60,6 +60,7 @@ for (let f = 0; f < frames; f++) {
 ff.stdin.end();
 await new Promise((r, j) => ff.on('close', c => (c ? j(new Error('ffmpeg ' + c)) : r())));
 const sfx = await page.evaluate(() => window.SFX);
+const gain = await page.evaluate(() => window.MUSIC_GAIN || [[0, 1]]);
 await browser.close();
 console.log('\nframes done');
 
@@ -67,6 +68,16 @@ console.log('\nframes done');
 const cues = join(work, 'cues.json'), wav = join(work, 'sfx.wav');
 writeFileSync(cues, JSON.stringify({ dur, cues: sfx }));
 execFileSync('python3', ['-I', join(here, 'sfx.py'), cues, wav], { stdio: 'inherit' });
+// The film can ask for a gain curve on the music (window.MUSIC_GAIN: [[seconds, gain], ...], linear between points).
+function gainExpr(pts) {
+  let e = String(pts[pts.length - 1][1]);
+  for (let i = pts.length - 2; i >= 0; i--) {
+    const [t0, g0] = pts[i], [t1, g1] = pts[i + 1];
+    const seg = t1 > t0 ? `${g0}+(${g1 - g0})*(t-${t0.toFixed(3)})/${(t1 - t0).toFixed(3)}` : String(g1);
+    e = `if(lt(t\\,${t1.toFixed(3)})\\,${seg}\\,${e})`;
+  }
+  return e;
+}
 // Music under the effects. The film's beat grid (--bpm, --offset) has to match the track: by default music.mp3 from
 // its start. With another track, pass --music path, --music-start (seconds into the track that play at 0:00) and
 // --music-vol (club masters are louder; 0.55 sits well).
@@ -74,6 +85,6 @@ const music = resolve(args.music ?? join(here, 'music.mp3'));
 const mStart = Number(args['music-start'] ?? 0), mVol = Number(args['music-vol'] ?? 0.92);
 const fadeIn = mStart > 0 ? `afade=t=in:st=0:d=0.25,` : '';
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', silent, '-ss', String(mStart), '-i', music, '-i', wav,
-  '-filter_complex', `[1:a]atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS,${fadeIn}afade=t=out:st=${(dur - 1.6).toFixed(3)}:d=1.6,volume=${mVol}[m];[2:a]volume=0.5[s];[m][s]amix=inputs=2:normalize=0,alimiter=limit=0.95[a]`,
+  '-filter_complex', `[1:a]atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS,${fadeIn}afade=t=out:st=${(dur - 1.6).toFixed(3)}:d=1.6,volume=${mVol},volume='${gainExpr(gain)}':eval=frame[m];[2:a]volume=0.5[s];[m][s]amix=inputs=2:normalize=0,alimiter=limit=0.95[a]`,
   '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], { stdio: 'inherit' });
 console.log('wrote', out);

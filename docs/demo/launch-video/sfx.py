@@ -95,10 +95,29 @@ def sheet():
     return whoosh(0.35, 0.08, 350, 1400)
 
 
+def pop():
+    # a short, soft blip for each word that lands
+    n = int(0.05 * SR)
+    t = np.arange(n) / SR
+    f = 880 * np.exp(-t / 0.03) + 520
+    return 0.07 * np.sin(2 * np.pi * np.cumsum(f) / SR) * env(n, 0.0008, 0.012)
+
+
+def glitch():
+    # a crunchy digital burst: square-ish noise in steps, for the pixel and scramble moments
+    n = int(0.16 * SR)
+    steps = rng.choice([-1.0, 1.0], size=n // 240 + 1)
+    x = np.repeat(steps, 240)[:n] * np.repeat(rng.uniform(0.3, 1, size=n // 240 + 1), 240)[:n]
+    x = lowpass(x, 5200)
+    t = np.arange(n) / SR
+    gate = (np.floor(t / 0.02) % 2 == 0) * 0.6 + 0.4
+    return 0.07 * x * gate * env(n, 0.002, 0.07)
+
+
 SOUNDS = {
     'click': click, 'key': key, 'tick': tick, 'chime': chime,
     'chime2': lambda: chime((784.0, 1046.5, 1568.0), 0.08, 0.7, 0.18),
-    'whoosh': whoosh, 'swell': swell, 'sheet': sheet,
+    'whoosh': whoosh, 'swell': swell, 'sheet': sheet, 'pop': pop, 'glitch': glitch,
 }
 
 

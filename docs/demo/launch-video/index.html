@@ -4,322 +4,346 @@
 <meta charset="utf-8">
 <title>Passport — checkout button launch film</title>
 <!--
-  A launch film made as a web page. Every frame is a pure function of time: render(t) draws second t, so
-  render.mjs can step through it. All timing is written in beats of the music (BPM, OFFSET below), so the cuts land
-  on the track. Open in Chromium with ?play to watch it live, or ?t=12.5 to freeze a moment.
+  A launch film made as a web page, shot as one continuous take: every element turns into the next one and the
+  camera never cuts. render(t) draws second t as a pure function of time, so render.mjs can step through it frame by
+  frame. All timing is written in beats of the music (?bpm, ?offset). Open in Chromium with ?play to watch it live,
+  or ?t=12.5 to freeze a moment.
 -->
 <style>
   :root {
-    --ink: #0C1011; --ink-2: #394245; --ink-3: #626C6F; --ink-4: #9AA3A5; --line: #E7EAEA; --soft: #F6F7F7;
-    --teal: #174F60; --teal-2: #307A8E; --teal-50: #EEF6F8;
-    --green: #1E7141; --green-2: #2C8C52; --green-50: #EEF8F1; --green-200: #B2DFC1;
-    --gold: #EBAE2A; --gold-50: #FEF8E8; --gold-700: #8C5912;
+    --bg: #F4F4F4; --ink: #0B0B0C; --ink-2: #3A3A3F; --ink-3: #6E6E75; --ink-4: #A4A4AA; --line: #E4E4E7; --line-2: #D9D9DE;
+    --acc: #2F5BFF; --acc-2: #5B7CFF; --acc-50: #EEF2FF; --acc-100: #DFE6FF; --acc-200: #C4D1FF;
     --display: "Inter Display", "Inter", system-ui, sans-serif;
     --sans: "Inter", system-ui, sans-serif;
     --mono: "JetBrains Mono", ui-monospace, monospace;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #fff; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
   body { font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; }
-  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #fff; }
-  .scene { position: absolute; inset: 0; }
-  .push { position: absolute; inset: 0; transform-origin: 960px 540px; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+  #w { position: absolute; left: 0; top: 0; width: 1px; height: 1px; transform-origin: 0 0; }
   .lab { font: 500 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+  canvas.dz { position: absolute; left: 0; top: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; z-index: 10; }
 
-  /* ------------------------------------------------------------ headlines */
-  .hlbox { position: absolute; left: 0; right: 0; top: 540px; transform: translateY(-50%); text-align: center; }
-  .hl { font: 500 68px/1.2 var(--display); letter-spacing: -0.035em; white-space: nowrap; color: var(--ink); }
-  .m { display: inline-block; overflow: hidden; vertical-align: bottom; padding: 0 0.02em 0.1em; margin-bottom: -0.1em; }
-  .w { display: inline-block; will-change: transform; }
-  .c-teal { color: var(--teal); } .c-green { color: var(--green-2); }
-  .foot { margin-top: 30px; }
+  /* ------------------------------------------------------------ kinetic type */
+  .type { position: absolute; white-space: nowrap; font: 500 76px/1.32 var(--display); letter-spacing: -0.035em; color: var(--ink); z-index: 3; }
+  .type .ln { display: block; text-align: center; }
+  .wd { display: inline-block; position: relative; }
+  .brk { display: inline-block; position: relative; padding: 0 .16em; margin: 0 .04em; }
+  .brk i { position: absolute; width: 18px; height: 18px; border: 0 solid var(--acc); }
+  .brk i:nth-child(1) { left: 0; top: 8px; border-left-width: 4px; border-top-width: 4px; }
+  .brk i:nth-child(2) { right: 0; top: 8px; border-right-width: 4px; border-top-width: 4px; }
+  .brk i:nth-child(3) { left: 0; bottom: 4px; border-left-width: 4px; border-bottom-width: 4px; }
+  .brk i:nth-child(4) { right: 0; bottom: 4px; border-right-width: 4px; border-bottom-width: 4px; }
+  #pill { display: inline-flex; align-items: center; gap: 16px; height: 96px; padding: 0 34px 0 14px; border-radius: 48px; vertical-align: -14px;
+          color: #fff; position: relative; overflow: hidden; margin-left: .2em; }
+  #pill .bgw { position: absolute; inset: 0; background: linear-gradient(90deg, var(--acc) 0%, var(--acc-2) 100%); transform-origin: left; }
+  #pill .ck { width: 66px; height: 66px; border-radius: 50%; background: #fff; display: grid; place-items: center; position: relative; flex: none; }
+  #pill .ck svg { width: 34px; height: 34px; }
+  #pill .tx { position: relative; }
+  .foot { position: absolute; font: 500 14px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
 
-  /* floating cards around a headline */
-  .fc { position: absolute; background: #fff; border-radius: 20px; padding: 16px 22px 16px 16px; display: flex; align-items: center; gap: 13px;
-        box-shadow: 0 0 0 1px var(--line), 0 14px 34px -14px rgb(12 16 17 / .22); white-space: nowrap; }
-  .fc .ti { width: 48px; height: 48px; border-radius: 13px; display: grid; place-items: center; color: #fff; font: 700 16px var(--sans); flex: none; }
-  .fc .ti svg { width: 26px; height: 26px; }
-  .fc .a { font: 600 20px var(--sans); letter-spacing: -0.01em; }
-  .fc .b { font: 500 16px var(--sans); color: var(--ink-3); margin-top: 2px; }
-  .fc.kpi { flex-direction: column; align-items: flex-start; gap: 6px; padding: 18px 22px; }
-  .fc.kpi .v { font: 600 52px var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
-
-  .dot { position: absolute; border-radius: 50%; }
+  /* the morph from the pill to the button */
+  #morph { position: absolute; overflow: hidden; z-index: 4; }
+  #morph .face { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: #fff; white-space: nowrap; }
 
   /* ------------------------------------------------------------ the button */
-  .ppay { width: 512px; height: 60px; border-radius: 14px; background: #000; color: #fff; display: flex; align-items: center; justify-content: center;
+  .ppay { width: 512px; height: 62px; border-radius: 14px; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: center;
           font: 600 21px/1 var(--sans); letter-spacing: -0.01em; position: relative; overflow: hidden; }
   .ppay .face { display: flex; align-items: center; gap: 10px; position: absolute; inset: 0; justify-content: center; }
-  .ppay .with { font-weight: 500; color: rgb(255 255 255 / .8); }
+  .ppay .with { font-weight: 500; color: rgb(255 255 255 / .78); }
   .ppay svg { width: 26px; height: 26px; display: block; }
-  #chip { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-  .slot { display: inline-block; width: 666px; height: 78px; vertical-align: -8px; margin: 0 .14em; }
+  .ppay .paidbg { position: absolute; inset: 0; background: var(--acc); }
 
-  /* ------------------------------------------------------------ camera world */
-  #cam { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-  .card { position: absolute; background: #fff; border-radius: 24px; box-shadow: 0 0 0 1px var(--line), 0 24px 60px -28px rgb(12 16 17 / .22); }
-  #checkout { position: absolute; left: 340px; top: 170px; width: 1240px; height: 740px; transform-origin: 620px 370px; }
-  #co-bg { position: absolute; inset: 0; }
-  #co-left { position: absolute; left: 0; top: 0; bottom: 0; width: 600px; padding: 48px 56px; background: #FAFBFB; border-radius: 24px 0 0 24px; box-shadow: inset -1px 0 0 var(--line); }
+  /* ------------------------------------------------------------ checkout */
+  .card { position: absolute; background: #fff; border-radius: 22px; box-shadow: 0 0 0 1px var(--line); }
+  #checkout { z-index: 1; left: 340px; top: 170px; width: 1240px; height: 740px; }
+  #co-left { position: absolute; left: 0; top: 0; bottom: 0; width: 600px; padding: 48px 56px; background: #FAFAFA; border-radius: 22px 0 0 22px; box-shadow: inset -1px 0 0 var(--line); }
   #co-right { position: absolute; left: 600px; top: 0; right: 0; bottom: 0; padding: 48px 64px; }
   .merchant { display: flex; align-items: center; gap: 12px; font: 600 19px var(--sans); letter-spacing: -0.01em; }
-  .mlogo { width: 34px; height: 34px; border-radius: 10px; background: var(--ink); color: #fff; display: grid; place-items: center; font: 700 17px var(--display); }
+  .mlogo { width: 34px; height: 34px; border-radius: 9px; background: var(--ink); color: #fff; display: grid; place-items: center; font: 700 17px var(--display); }
   .plan { margin-top: 40px; font: 500 15px var(--sans); color: var(--ink-3); }
   .price { margin-top: 6px; font: 600 52px var(--display); letter-spacing: -0.035em; }
   .price small { font: 500 17px var(--sans); color: var(--ink-3); letter-spacing: 0; margin-left: 6px; }
-  .tile { margin-top: 26px; height: 168px; border-radius: 18px; position: relative; overflow: hidden; padding: 22px 24px;
-          background: linear-gradient(135deg, #E3EFF2 0%, #F1F5F2 55%, #FBF3E1 100%); box-shadow: inset 0 0 0 1px rgb(12 16 17 / .05); }
+  .tile { margin-top: 26px; height: 168px; border-radius: 16px; position: relative; overflow: hidden; padding: 22px 24px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
   .tile .eq { font: 500 40px var(--display); letter-spacing: -0.03em; }
-  .tile .eq i { font-style: normal; color: var(--teal); }
-  .tile .bar { position: absolute; left: 24px; right: 24px; bottom: 24px; height: 8px; border-radius: 9px; background: rgb(255 255 255 / .85); }
-  .tile .bar b { position: absolute; left: 0; top: 0; bottom: 0; width: 64%; border-radius: 9px; background: var(--teal); }
+  .tile .eq i { font-style: normal; color: var(--acc); }
+  .tile .bar { position: absolute; left: 24px; right: 24px; bottom: 24px; height: 8px; border-radius: 9px; background: #EFEFF1; }
+  .tile .bar b { position: absolute; left: 0; top: 0; bottom: 0; width: 64%; border-radius: 9px; background: var(--ink); }
   .tile .lab { position: absolute; left: 24px; bottom: 44px; font-size: 12px; }
   .lines { margin-top: 26px; font: 500 16px var(--sans); }
   .li { display: flex; justify-content: space-between; height: 38px; align-items: center; color: var(--ink-3); }
   .li b { font: 500 15px var(--mono); color: var(--ink); }
-  #li-sch { color: var(--teal); overflow: hidden; height: 0; }
-  #li-sch b { color: var(--teal); }
+  #li-sch { color: var(--acc); overflow: hidden; height: 0; }
+  #li-sch b { color: var(--acc); }
   .rule { height: 1px; background: var(--line); margin: 10px 0 14px; }
   .total { display: flex; justify-content: space-between; align-items: center; height: 56px; }
   .total .t { font: 600 18px var(--sans); }
-  .amt { position: relative; height: 56px; width: 220px; overflow: hidden; }
-  .amt span { position: absolute; right: 0; top: 0; line-height: 56px; font: 600 40px var(--display); letter-spacing: -0.03em; }
-  #amt-new { color: var(--green); }
+  .amt { position: relative; height: 56px; width: 240px; }
+  .amt span { position: absolute; right: 0; top: 0; line-height: 56px; font: 600 40px var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
   #strike { position: absolute; right: 0; top: 29px; height: 3px; width: 150px; background: var(--ink); border-radius: 2px; transform-origin: left; }
-  #paidbar { margin-top: 18px; height: 50px; border-radius: 12px; background: var(--green-50); box-shadow: inset 0 0 0 1px var(--green-200); color: var(--green); display: flex; align-items: center; gap: 10px; padding: 0 16px; font: 600 15px var(--sans); }
   .h3 { font: 600 17px var(--sans); letter-spacing: -0.01em; }
   .sub { font: 500 13.5px var(--sans); color: var(--ink-3); margin-top: 10px; text-align: center; }
   .or { display: flex; align-items: center; gap: 16px; margin: 30px 0 24px; color: var(--ink-4); font: 500 14px var(--sans); }
   .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
   .fl { font: 500 14px var(--sans); color: var(--ink-2); margin: 16px 0 8px; }
-  .inp { height: 50px; border-radius: 11px; box-shadow: inset 0 0 0 1px #DEE2E2; display: flex; align-items: center; padding: 0 16px; font: 500 16px var(--sans); color: var(--ink-4); background: #fff; }
-  .grp > .inp { border-radius: 11px 11px 0 0; }
+  .inp { height: 50px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line-2); display: flex; align-items: center; padding: 0 16px; font: 500 16px var(--sans); color: var(--ink-4); background: #fff; }
+  .grp > .inp { border-radius: 10px 10px 0 0; }
   .grp .row { display: flex; }
   .grp .row .inp { flex: 1; margin-top: -1px; border-radius: 0; }
-  .grp .row .inp:first-child { border-radius: 0 0 0 11px; }
-  .grp .row .inp:last-child { border-radius: 0 0 11px 0; margin-left: -1px; }
-  .cardpay { margin-top: 26px; height: 56px; border-radius: 12px; background: #EDEFEF; color: var(--ink-3); display: grid; place-items: center; font: 600 17px var(--sans); }
+  .grp .row .inp:first-child { border-radius: 0 0 0 10px; }
+  .grp .row .inp:last-child { border-radius: 0 0 10px 0; margin-left: -1px; }
+  .cardpay { margin-top: 26px; height: 56px; border-radius: 12px; background: #EFEFF1; color: var(--ink-3); display: grid; place-items: center; font: 600 17px var(--sans); }
 
-  /* the morph between the button and the sheet */
-  #morph { position: absolute; overflow: hidden; }
-  #sheet { position: absolute; left: 660px; top: 200px; width: 600px; height: 680px; border-radius: 28px; overflow: hidden; background: #fff;
-           box-shadow: 0 0 0 1px var(--line), 0 40px 90px -36px rgb(12 16 17 / .28); }
-  .sh-head { height: 76px; display: flex; align-items: center; gap: 12px; padding: 0 28px; box-shadow: inset 0 -1px 0 #EDEFEF; }
-  .sh-head svg { width: 30px; height: 30px; }
+  /* ------------------------------------------------------------ the Passport sheet */
+  #sheet { left: 660px; top: 180px; width: 600px; height: 720px; border-radius: 26px; overflow: hidden; z-index: 5; box-shadow: 0 0 0 1px var(--line-2); }
+  .sh-head { height: 76px; display: flex; align-items: center; gap: 12px; padding: 0 28px; box-shadow: inset 0 -1px 0 var(--line); }
+  .sh-head svg { width: 30px; height: 30px; display: block; }
   .sh-head .nm { font: 600 19px var(--sans); letter-spacing: -0.015em; }
   .sh-head .step { margin-left: auto; font: 500 13px var(--mono); color: var(--ink-3); letter-spacing: .08em; }
-  .sh-head .x { width: 32px; height: 32px; border-radius: 50%; background: #EDEFEF; display: grid; place-items: center; color: var(--ink-3); font: 500 16px var(--sans); }
+  .sh-head .x { width: 32px; height: 32px; border-radius: 50%; background: #EFEFF1; display: grid; place-items: center; color: var(--ink-3); font: 500 16px var(--sans); }
   .panel { position: absolute; left: 0; right: 0; top: 76px; bottom: 0; padding: 30px 36px 32px; display: flex; flex-direction: column; }
-  .ttl { font: 600 31px var(--display); letter-spacing: -0.03em; }
-  .ttl-sub { font: 500 15px var(--sans); color: var(--ink-3); margin-top: 6px; }
+  .ttl { font: 600 31px var(--display); letter-spacing: -0.03em; height: 38px; }
+  .ttl-sub { font: 500 15px var(--sans); color: var(--ink-3); margin-top: 6px; height: 20px; }
   .f { margin-top: 20px; }
   .f .fl { margin: 0 0 8px; }
   .f .inp { color: var(--ink); height: 54px; font-size: 17px; }
-  .f .inp.focus { box-shadow: inset 0 0 0 2px var(--teal), 0 0 0 4px var(--teal-50); }
-  .caret { display: inline-block; width: 2px; height: 22px; background: var(--teal); margin-left: 1px; vertical-align: -4px; }
+  .f .inp.focus { box-shadow: inset 0 0 0 2px var(--acc), 0 0 0 4px var(--acc-50); }
+  .caret { display: inline-block; width: 2px; height: 22px; background: var(--acc); margin-left: 1px; vertical-align: -4px; }
   .two { display: flex; gap: 14px; } .two > * { flex: 1; }
-  .tag { margin-left: auto; font: 600 13px var(--sans); padding: 6px 10px; border-radius: 8px; background: #EDEFEF; color: var(--ink-2); }
-  .resolved { margin-top: 8px; font: 600 13.5px var(--sans); color: var(--green); display: flex; align-items: center; gap: 6px; height: 18px; }
-  .limit { margin-top: 20px; border-radius: 16px; background: var(--teal-50); box-shadow: inset 0 0 0 1px #D9EBEF; padding: 18px 20px; display: flex; align-items: center; }
-  .limit .l1 { font: 600 15px var(--sans); color: #252C2E; }
-  .limit .lab { font-size: 11px; margin-top: 6px; color: var(--teal-2); }
-  .limit .num { margin-left: auto; font: 600 38px var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--teal); }
-  .go { margin-top: auto; height: 56px; border-radius: 14px; background: #000; color: #fff; display: grid; place-items: center; font: 600 18px var(--sans); letter-spacing: -0.01em; }
-  .opt { margin-top: 14px; height: 86px; border-radius: 16px; box-shadow: inset 0 0 0 1px #DEE2E2; display: flex; align-items: center; gap: 16px; padding: 0 20px; position: relative; }
-  .opt .ic { width: 46px; height: 46px; border-radius: 12px; background: var(--soft); box-shadow: inset 0 0 0 1px #EDEFEF; display: grid; place-items: center; }
-  .opt .ic svg { width: 22px; height: 22px; }
-  .opt .o1 { font: 600 17px var(--sans); letter-spacing: -0.01em; }
-  .opt .o2 { font: 500 14px var(--sans); color: var(--ink-3); margin-top: 3px; }
-  .opt .badge { margin-left: auto; font: 500 12px var(--mono); letter-spacing: .08em; padding: 6px 9px; border-radius: 8px; background: var(--gold-50); color: var(--gold-700); }
-  .opt .sel { position: absolute; inset: 0; border-radius: 16px; box-shadow: inset 0 0 0 2px var(--teal); background: rgb(238 246 248 / .6); opacity: 0; }
-  .opt > div:not(.sel) { position: relative; }
-  .res { height: 62px; border-radius: 14px; display: flex; align-items: center; gap: 14px; padding: 0 16px; position: relative; }
-  .res .av { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font: 700 14px var(--sans); position: relative; }
-  .res .r1 { font: 600 16px var(--sans); } .res .r2 { font: 500 13.5px var(--sans); color: var(--ink-3); margin-top: 2px; }
-  .kv { display: flex; justify-content: space-between; align-items: center; height: 46px; box-shadow: inset 0 -1px 0 #EDEFEF; font: 500 15.5px var(--sans); color: var(--ink-2); }
-  .kv b { font: 500 15.5px var(--mono); color: var(--ink); }
-  .ver { margin-top: 18px; border-radius: 16px; background: var(--green-50); box-shadow: inset 0 0 0 1px var(--green-200); padding: 18px 20px; display: flex; gap: 16px; align-items: center; }
-  .ver .v1 { font: 600 18px var(--sans); color: #185A35; letter-spacing: -0.01em; }
-  .ver .v2 { font: 500 14px var(--sans); color: var(--green); margin-top: 3px; }
-  .ver .lab { font-size: 11px; color: var(--green-2); margin-top: 8px; }
-  .chk { display: flex; align-items: center; gap: 14px; height: 52px; font: 500 16.5px var(--sans); color: #252C2E; }
-  .cdot { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #C6CCCD; position: relative; flex: none; }
-  .cdot .fill { position: absolute; inset: 0; border-radius: 50%; background: var(--green); transform: scale(0); }
-  .cdot svg { position: absolute; inset: 6px; }
-  .sgo { margin-top: 22px; border-radius: 16px; box-shadow: inset 0 0 0 1px #DEE2E2; padding: 16px 18px; display: flex; align-items: center; gap: 14px; }
-  .sgo .av { width: 46px; height: 46px; border-radius: 12px; background: var(--gold-50); color: var(--gold-700); display: grid; place-items: center; font: 700 16px var(--sans); box-shadow: inset 0 0 0 1px #FCEEC6; }
-  .covered { margin-top: 12px; display: flex; align-items: baseline; gap: 12px; }
-  .covered .big { font: 600 54px var(--display); letter-spacing: -0.04em; color: var(--green); }
+  .tok { margin-top: 10px; display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 6px; border-radius: 15px; background: var(--acc-50);
+         box-shadow: inset 0 0 0 1px var(--acc-200); font: 600 13.5px var(--sans); color: var(--acc); transform-origin: left center; white-space: nowrap; }
+  .stepper { justify-content: space-between; }
+  .stepper .sb { width: 32px; height: 32px; border-radius: 8px; background: #EFEFF1; display: grid; place-items: center; font: 600 18px var(--sans); color: var(--ink-2); }
+  .stepper .n { font: 600 18px var(--sans); font-variant-numeric: tabular-nums; display: inline-block; }
+  .limit { margin-top: 22px; border-radius: 16px; background: #FAFAFA; box-shadow: inset 0 0 0 1px var(--line); padding: 18px 20px; display: flex; align-items: center; }
+  .limit .l1 { font: 600 15px var(--sans); color: var(--ink-2); }
+  .limit .lab { font-size: 11px; margin-top: 6px; }
+  .limit .num { margin-left: auto; font: 600 38px var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .go { margin-top: auto; height: 56px; border-radius: 14px; background: var(--ink); color: #fff; display: grid; place-items: center; font: 600 18px var(--sans); letter-spacing: -0.01em; }
 
-  /* ------------------------------------------------------------ end card */
-  #lockup { position: absolute; left: 960px; top: 470px; height: 96px; display: flex; align-items: center; gap: 22px; }
-  #lockup .mk svg { width: 96px; height: 96px; display: block; }
-  #lockup .word { font: 600 96px/1 var(--display); letter-spacing: -0.045em; }
-  #endtag { position: absolute; top: 616px; left: 0; right: 0; text-align: center; font: 500 36px var(--display); letter-spacing: -0.02em; color: var(--ink-3); }
-  #endcta { position: absolute; top: 720px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 22px; }
-  .ctab { height: 58px; padding: 0 28px; border-radius: 99px; background: #000; color: #fff; display: flex; align-items: center; font: 600 19px var(--sans); }
+  #slices { position: absolute; left: 36px; right: 36px; top: 150px; height: 236px; }
+  .sl { position: absolute; top: 0; height: 236px; border-radius: 12px; overflow: hidden; }
+  .sl .in { position: absolute; left: 22px; top: 22px; width: 230px; }
+  #conn { position: absolute; left: 36px; right: 36px; top: 150px; }
+  .src { height: 92px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); display: flex; align-items: center; gap: 16px; padding: 0 20px; position: relative; overflow: hidden; background: #fff; }
+  .src .ic { width: 52px; height: 52px; border-radius: 13px; background: var(--ink); display: grid; place-items: center; color: #fff; flex: none; }
+  .src .ic svg { width: 26px; height: 26px; }
+  .src .o1 { font: 600 18px var(--sans); letter-spacing: -0.01em; }
+  .src .o2 { font: 500 14px var(--sans); color: var(--ink-3); margin-top: 3px; }
+  .src .live { margin-left: auto; font: 500 12px var(--mono); letter-spacing: .1em; color: var(--acc); display: flex; align-items: center; gap: 8px; }
+  .src .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--acc); }
+  .kv { display: flex; justify-content: space-between; align-items: center; height: 52px; box-shadow: inset 0 -1px 0 var(--line); font: 500 15.5px var(--sans); color: var(--ink-2); }
+  .kv b { font: 500 16px var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+  .ok { margin-top: 20px; height: 54px; border-radius: 14px; background: var(--acc); color: #fff; display: flex; align-items: center; gap: 10px; padding: 0 16px; font: 600 16px var(--sans); transform-origin: left center; white-space: nowrap; overflow: hidden; }
+  .sgo { margin-top: 24px; height: 76px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); display: flex; align-items: center; gap: 14px; padding: 0 18px; }
+  .sgo .av { width: 44px; height: 44px; border-radius: 11px; background: #EFEFF1; display: grid; place-items: center; font: 700 15px var(--sans); color: var(--ink-2); }
+  .sgo .r1 { font: 600 17px var(--sans); } .sgo .r2 { font: 500 14px var(--sans); color: var(--ink-3); margin-top: 2px; }
+  .sgo .tag { margin-left: auto; font: 500 12px var(--mono); letter-spacing: .08em; padding: 6px 9px; border-radius: 8px; background: #EFEFF1; color: var(--ink-2); }
+  .chk { display: flex; align-items: center; gap: 12px; height: 46px; font: 500 16.5px var(--sans); color: var(--ink-2); }
+  .chk .cb { width: 24px; height: 24px; border-radius: 50%; position: relative; box-shadow: inset 0 0 0 1.5px var(--line-2); flex: none; }
+  .chk .cb .fill { position: absolute; inset: 0; border-radius: 50%; background: var(--acc); }
+  .chk .cb svg { position: absolute; inset: 0; }
+  .award { margin-top: auto; display: flex; align-items: center; gap: 14px; }
+  #award-amt { display: inline-flex; align-items: center; height: 76px; min-width: 266px; padding: 0 18px; margin-left: -18px; border-radius: 18px; font: 600 58px var(--display); letter-spacing: -0.04em; color: var(--acc); font-variant-numeric: tabular-nums; }
+  #chip { position: absolute; display: none; height: 76px; padding: 0 18px; border-radius: 18px; background: #fff; align-items: center; font: 600 58px var(--display); letter-spacing: -0.04em;
+          color: var(--acc); box-shadow: 0 0 0 2px var(--acc), 0 18px 40px -18px rgb(47 91 255 / .5); white-space: nowrap; transform-origin: 0 0; z-index: 6; font-variant-numeric: tabular-nums; }
 
-  /* cursor */
-  #cursor { position: absolute; left: 0; top: 0; width: 40px; height: 40px; transform-origin: 0 0; }
-  #cursor svg { width: 40px; height: 40px; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .25)); }
-  #ripple { position: absolute; left: 0; top: 0; width: 80px; height: 80px; margin: -40px 0 0 -40px; border-radius: 50%; box-shadow: 0 0 0 2px rgb(12 16 17 / .35); opacity: 0; }
+  /* ------------------------------------------------------------ founder dashboard */
+  #dash { z-index: 1; left: 2300px; top: 300px; width: 1240px; height: 640px; padding: 34px 40px; }
+  .dh { display: flex; align-items: center; gap: 12px; }
+  .dh .t { font: 600 20px var(--sans); letter-spacing: -0.015em; }
+  .dh .live { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .dh .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--acc); }
+  .kpis { display: flex; margin-top: 30px; box-shadow: inset 0 -1px 0 var(--line), inset 0 1px 0 var(--line); }
+  .kpi { flex: 1; padding: 22px 0 24px; } .kpi + .kpi { padding-left: 28px; box-shadow: inset 1px 0 0 var(--line); }
+  .kpi .v { font: 600 56px var(--display); letter-spacing: -0.04em; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  .rows { margin-top: 10px; position: relative; }
+  .row { display: grid; grid-template-columns: 28px 1.3fr 1.2fr 1.6fr 0.8fr 0.8fr; align-items: center; height: 58px; box-shadow: inset 0 -1px 0 var(--line);
+         font: 500 16px var(--sans); color: var(--ink-2); position: relative; }
+  .row .d { width: 12px; height: 12px; border-radius: 50%; background: var(--ink-4); }
+  .row .m { font: 500 15px var(--mono); color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+  .row .s { font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; text-align: right; color: var(--ink-3); }
+  .row.new .d { background: var(--acc); }
+  .row.new .s { color: var(--acc); }
+  .row .hl { position: absolute; inset: 0 -14px; border-radius: 10px; background: var(--acc-50); }
+  .row > *:not(.hl) { position: relative; }
+  #say { position: absolute; left: 2300px; top: 150px; font: 500 76px/1 var(--display); letter-spacing: -0.035em; white-space: nowrap; }
+  #say-foot { left: 2302px; top: 252px; }
+
+  /* ------------------------------------------------------------ end card (screen space) */
+  #end { position: absolute; inset: 0; background: #fff; }
+  #end-mark { position: absolute; left: 0; top: 0; width: 150px; height: 150px; overflow: visible; }
+  #end-word { position: absolute; font: 600 104px/1 var(--display); letter-spacing: -0.045em; white-space: nowrap; }
+  #end-tag { position: absolute; left: 0; right: 0; top: 590px; text-align: center; font: 500 40px var(--display); letter-spacing: -0.025em; color: var(--ink-2); }
+  #end-cta { position: absolute; left: 0; right: 0; top: 690px; display: flex; justify-content: center; align-items: center; gap: 22px; }
+  #end-cta .btn { height: 54px; padding: 0 26px; border-radius: 27px; background: var(--ink); color: #fff; display: grid; place-items: center; font: 600 18px var(--sans); }
+
+  /* ------------------------------------------------------------ cursor */
+  #cursor { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; z-index: 20; }
+  #cursor svg { position: absolute; left: 0; top: 0; shape-rendering: crispEdges; }
+  #ripple { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; border: 3px solid var(--acc); opacity: 0; }
 </style>
 </head>
 <body>
 <div id="stage">
-  <div class="scene" id="dots"></div>
-
-  <!-- 1. Hook -->
-  <div class="scene" id="s-hook"><div class="push">
-    <div class="hlbox">
-      <div class="hl"><span class="w">96%</span> <span class="w">of</span> <span class="w">K‑12</span> <span class="w">students</span> <span class="w">qualify</span></div>
-      <div class="hl"><span class="w">for</span> <span class="w">a</span> <span class="w c-teal">federal</span> <span class="w c-teal">scholarship.</span></div>
-      <div class="lab foot"><span class="w">Treasury estimate · participating states · IRC §25F</span></div>
+  <div id="w">
+    <!-- ======================================== hook -->
+    <div class="type" id="hook">
+      <span class="ln"><span class="wd acc" data-b="0">96%</span> <span class="wd" data-b="0.5">of</span> <span class="brk" id="k12"><i></i><i></i><i></i><i></i><span class="wd" data-b="1">K‑12</span></span> <span class="wd" data-b="1.75">students</span></span>
+      <span class="ln"><span class="wd" data-b="2.5">qualify</span> <span class="wd" data-b="3">for</span> <span class="wd" data-b="3.5">a</span><span id="pill" data-b="4"><span class="bgw"></span><span class="ck"><svg viewBox="0 0 24 24" fill="none" stroke="#2F5BFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12.5 4 4 8-9"/></svg></span><span class="tx" data-text="federal scholarship">federal scholarship</span></span></span>
     </div>
-  </div></div>
+    <div class="foot" id="hook-foot" data-text="Treasury estimate · participating states · IRC §25F">Treasury estimate · participating states · IRC §25F</div>
+    <div class="type" id="now" style="font-size:64px"><span class="ln"><span class="wd" data-b="10">Now</span> <span class="wd" data-b="10.5">it’s</span> <span class="wd" data-b="11">a</span> <span class="wd acc" data-b="11.5">button.</span></span></div>
 
-  <!-- 2. Question with the button in the sentence -->
-  <div class="scene" id="s-q"><div class="push">
-    <div class="hlbox">
-      <div class="hl"><span class="w">What</span> <span class="w">if</span> <span class="w">your</span> <span class="w">checkout</span></div>
-      <div class="hl"><span class="w">had</span> <span class="w">a</span><span class="slot" id="slot"></span><span class="w">for</span> <span class="w">that?</span></div>
-    </div>
-  </div></div>
-  <div class="scene" id="s-chip"><div id="chip"><div class="ppay"><div class="face"><span class="with">Pay with</span><span class="mk"></span><span>Passport</span></div></div></div></div>
-
-  <!-- 3. Camera world -->
-  <div class="scene" id="world"><div id="cam">
-    <div id="checkout">
-      <div class="card" id="co-bg"></div>
+    <!-- ======================================== checkout -->
+    <div class="card" id="checkout">
       <div id="co-left">
-        <div class="merchant cl"><div class="mlogo">N</div>NovaMath</div>
-        <div class="plan cl">Annual Mastery Plan · AI math tutor, grades 3–12</div>
-        <div class="price cl">$399.00<small>per year</small></div>
-        <div class="tile cl"><div class="eq">3<i>x</i> + 7 = 22</div><div class="lab">Lesson 14 · Linear equations</div><div class="bar"><b></b></div></div>
-        <div class="lines cl">
+        <div class="merchant"><div class="mlogo">N</div>NovaMath</div>
+        <div class="plan">Annual Mastery Plan · AI math tutor, grades 3–12</div>
+        <div class="price">$399.00<small>per year</small></div>
+        <div class="tile"><div class="eq">3x + 7 = <i>22</i></div><div class="lab">Lesson 14 · Linear equations</div><div class="bar"><b></b></div></div>
+        <div class="lines">
           <div class="li"><span>Annual Mastery Plan</span><b>$399.00</b></div>
-          <div class="li" id="li-sch"><span>Federal scholarship · Passport</span><b>−$399.00</b></div>
           <div class="li"><span>Tax</span><b>$0.00</b></div>
-          <div class="rule"></div>
-          <div class="total"><span class="t">Due today</span><div class="amt" id="amt"><span id="amt-old">$399.00</span><span id="amt-new">$0.00</span><div id="strike"></div></div></div>
-          <div id="paidbar"><span class="ck"></span>Paid in full by a federal scholarship</div>
+          <div class="li" id="li-sch"><span>Federal K‑12 scholarship</span><b>−$399.00</b></div>
         </div>
+        <div class="rule"></div>
+        <div class="total"><span class="t">Due today</span><div class="amt"><span id="amt">$399.00</span><div id="strike"></div></div></div>
       </div>
       <div id="co-right">
-        <div class="h3 cr">Express checkout</div>
-        <div style="margin-top:18px; position:relative">
-          <div class="ppay" id="pp">
-            <div class="face" id="pp-a"><span class="with">Pay with</span><span class="mk"></span><span>Passport</span></div>
-            <div class="face" id="pp-b" style="opacity:0"><span class="ckw"></span><span>Paid with Passport</span></div>
-          </div>
+        <div class="h3">Express checkout</div>
+        <div style="margin-top:16px" class="ppay" id="pp">
+          <div class="paidbg" id="paidbg"></div>
+          <div class="face" id="pp-a"><span class="with">Pay with</span><span class="mk"></span><span>Passport</span></div>
+          <div class="face" id="pp-b"><svg viewBox="0 0 20 20" style="width:22px;height:22px"><circle cx="10" cy="10" r="10" fill="#fff"/><path d="M5.8 10.3l2.8 2.8 5.6-6" fill="none" stroke="#2F5BFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Paid with Passport</span></div>
         </div>
-        <div class="sub cr">Federal K‑12 scholarship · $0 for most families</div>
-        <div class="or cr">Or pay with card</div>
-        <div class="cr"><div class="fl" style="margin-top:0">Email</div><div class="inp">you@example.com</div></div>
-        <div class="cr grp"><div class="fl">Card information</div><div class="inp" id="cardnum">1234 1234 1234 1234</div><div class="row"><div class="inp">MM / YY</div><div class="inp">CVC</div></div></div>
-        <div class="cr"><div class="fl">Name on card</div><div class="inp">Full name</div></div>
-        <div class="cardpay cr">Pay $399.00</div>
+        <div class="sub">Federal K‑12 scholarship · $0 for most families</div>
+        <div class="or">Or pay with card</div>
+        <div class="fl">Email</div><div class="inp">you@example.com</div>
+        <div class="fl">Card information</div>
+        <div class="grp"><div class="inp">1234 1234 1234 1234</div><div class="row"><div class="inp">MM / YY</div><div class="inp">CVC</div></div></div>
+        <div class="fl">Name on card</div><div class="inp">Full name</div>
+        <div class="cardpay">Pay $399.00</div>
       </div>
+      <canvas class="dz" id="dz-co"></canvas>
     </div>
+    <div id="morph"><div class="face" id="mf-a"></div><div class="face" id="mf-b"><span style="font:500 21px var(--sans);color:rgb(255 255 255/.78)">Pay with</span><span class="mk" style="width:26px;height:26px;display:block"></span><span style="font:600 21px var(--sans);letter-spacing:-.01em">Passport</span></div></div>
 
-    <div id="morph"></div>
-
-    <div id="sheet">
-      <div class="sh-head"><span class="mk"></span><span class="nm">Passport</span><span class="step" id="stepn">1 / 3</span><span class="x">✕</span></div>
-
+    <!-- ======================================== the sheet -->
+    <div class="card" id="sheet">
+      <div class="sh-head"><span class="mk"></span><span class="nm">Passport</span><span class="step" id="step">1 / 3</span><span class="x">×</span></div>
       <div class="panel" id="p1">
-        <div class="ttl">Check eligibility</div>
+        <div class="ttl sc" data-text="Check eligibility"></div>
         <div class="ttl-sub">Federal K‑12 scholarship · 2027 school year</div>
-        <div class="f"><div class="fl">Student</div><div class="inp" id="i-name"><span class="tx" data-text="Maya Rivera"></span><span class="caret"></span><span class="tag" id="grade">Grade 7</span></div></div>
+        <div class="f"><div class="fl">Student</div><div class="inp" id="i-name"><span class="tx" data-text="Maya Rivera"></span><span class="caret"></span></div></div>
         <div class="two">
           <div class="f"><div class="fl">ZIP code</div><div class="inp" id="i-zip"><span class="tx" data-text="78701"></span><span class="caret"></span></div>
-            <div class="resolved" id="county"><span class="ck sm"></span>Travis County, TX</div></div>
-          <div class="f"><div class="fl">People in household</div><div class="inp" id="i-hh"><span class="tx" data-text="4"></span><span class="caret"></span></div><div class="resolved"></div></div>
+            <div class="tok" id="tok"><svg viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="10" fill="#2F5BFF"/><path d="M5.8 10.3l2.8 2.8 5.6-6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sc" data-text="Travis County, TX"></span></div></div>
+          <div class="f"><div class="fl">People in household</div><div class="inp stepper" id="i-hh"><span class="sb">−</span><span class="n" id="hh">3</span><span class="sb" id="hh-plus">+</span></div></div>
         </div>
-        <div class="limit" id="limit"><div><div class="l1">Household income limit</div><div class="lab">300% of area median · Travis Co.</div></div><div class="num" id="limitnum">$403,200</div></div>
+        <div class="limit" id="limit"><div><div class="l1">Income limit for your county</div><div class="lab">300% of area median · HUD FY2026</div></div><div class="num" id="lim">$0</div></div>
         <div class="go" id="go1">Continue</div>
+        <canvas class="dz" id="dz-p1"></canvas>
       </div>
-
       <div class="panel" id="p2">
-        <div class="ttl">Verify income once</div>
-        <div class="ttl-sub">Then it's saved to your Passport for next time.</div>
-        <div class="opt" id="opt1"><div class="sel"></div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#174F60" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V8l7-4 7 4v13M9 21v-6h6v6M9 11h.01M15 11h.01"/></svg></div><div><div class="o1">Connect payroll</div><div class="o2">Instant, read-only</div></div><div class="badge">~15 SEC</div></div>
-        <div class="opt" id="opt2"><div class="sel"></div><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#4C5659" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></div><div><div class="o1">Upload a W‑2 or tax return</div><div class="o2">Or a SNAP letter</div></div></div>
-      </div>
-
-      <div class="panel" id="p2b">
-        <div class="ttl">Connect payroll</div>
-        <div class="ttl-sub">Find your employer</div>
-        <div class="f"><div class="inp focus" id="i-emp"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#9AA3A5" stroke-width="2" stroke-linecap="round" style="margin-right:12px"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="tx" data-text="Austin Health"></span><span class="caret"></span></div></div>
-        <div style="position:relative; margin-top:14px; flex:1">
-          <div id="results" style="position:absolute; inset:0">
-            <div class="res" id="res1"><div class="hov" style="position:absolute;inset:0;border-radius:14px;background:var(--soft);opacity:0"></div><div class="av" style="background:var(--teal-50);color:var(--teal)">AH</div><div style="position:relative"><div class="r1">Austin Health Partners</div><div class="r2">Payroll · Austin, TX</div></div></div>
-            <div class="res" id="res2"><div class="av" style="background:#EDEFEF;color:var(--ink-2)">AC</div><div><div class="r1">Austin Community College</div><div class="r2">Payroll · Austin, TX</div></div></div>
+        <div class="ttl"><span class="wd" data-b="29.6">Verify</span> <span class="wd" data-b="30">income</span> <span class="wd acc" data-b="30.4">once.</span></div>
+        <div class="ttl-sub sc" data-text="Payroll, a W‑2, or a benefit letter."></div>
+        <div id="slices"></div>
+        <div id="conn">
+          <div class="src" id="src"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V8l7-4 7 4v13M9 21v-6h6v6"/></svg></div>
+            <div><div class="o1">Austin Health Partners</div><div class="o2">Payroll · employer</div></div><div class="live"><i></i>CONNECTED</div><canvas class="dz" id="dz-src"></canvas></div>
+          <div style="margin-top:14px">
+            <div class="kv" id="kv1"><span>Pay frequency</span><b>Biweekly</b></div>
+            <div class="kv" id="kv2"><span>2026 gross wages</span><b id="wages">$0</b></div>
           </div>
-          <div id="connecting" style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px">
-            <svg id="spin" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="none" stroke="#EDEFEF" stroke-width="4"/><circle cx="20" cy="20" r="16" fill="none" stroke="#174F60" stroke-width="4" stroke-linecap="round" stroke-dasharray="30 100"/></svg>
-            <div style="font:500 15px var(--sans); color:var(--ink-3)">Connecting securely to Austin Health Partners</div>
-          </div>
-          <div id="connected" style="position:absolute; inset:0">
-            <div class="kv" id="kv1"><span>Employer</span><b>Austin Health Partners</b></div>
-            <div class="kv" id="kv2"><span>2026 gross wages</span><b id="wages">$84,200</b></div>
-            <div class="ver" id="ver"><svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20" fill="#1E7141"/><path id="vpath" d="M13 22.5l6 6 12-13" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="30" stroke-dashoffset="30"/></svg>
-              <div><div class="v1">Income verified</div><div class="v2">Under your $403,200 limit</div><div class="lab">Signed audit packet · saved to Passport</div></div></div>
-          </div>
+          <div class="ok" id="ok"><svg viewBox="0 0 20 20" width="22" height="22"><circle cx="10" cy="10" r="10" fill="#fff"/><path d="M5.8 10.3l2.8 2.8 5.6-6" fill="none" stroke="#2F5BFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Income verified · under your county limit</div>
         </div>
+        <canvas class="dz" id="dz-p2"></canvas>
       </div>
-
       <div class="panel" id="p3">
-        <div class="ttl">Scholarship approved</div>
-        <div class="ttl-sub">Sent to a partner scholarship organization</div>
-        <div class="sgo"><div class="av">HS</div><div><div style="font:600 17px var(--sans)">Hometown Scholarships</div><div style="font:500 14px var(--sans); color:var(--ink-3); margin-top:2px">Partner SGO · Texas</div></div><div class="tag" style="font-family:var(--mono)">§25F</div></div>
-        <div style="margin-top:14px">
-          <div class="chk" id="c1"><div class="cdot"><div class="fill"></div><svg viewBox="0 0 16 16"><path d="M3.5 8.3l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16" stroke-dashoffset="16"/></svg></div>Income and household verified</div>
-          <div class="chk" id="c2"><div class="cdot"><div class="fill"></div><svg viewBox="0 0 16 16"><path d="M3.5 8.3l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16" stroke-dashoffset="16"/></svg></div>Qualified K‑12 expense</div>
-          <div class="chk" id="c3"><div class="cdot"><div class="fill"></div><svg viewBox="0 0 16 16"><path d="M3.5 8.3l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16" stroke-dashoffset="16"/></svg></div>Scholarship approved</div>
+        <div class="ttl sc" data-text="Scholarship approved"></div>
+        <div class="ttl-sub sc" data-text="From a partner scholarship organization"></div>
+        <div class="sgo" id="sgo"><div class="av">HS</div><div><div class="r1">Hometown Scholarships</div><div class="r2">Partner SGO · Texas</div></div><div class="tag">§25F</div></div>
+        <div style="margin-top:12px">
+          <div class="chk" id="c1"><span class="cb"><span class="fill"></span><svg viewBox="0 0 24 24"><path d="M7 12.4l3.2 3.2L17.2 8.6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16"/></svg></span>Income and household verified</div>
+          <div class="chk" id="c2"><span class="cb"><span class="fill"></span><svg viewBox="0 0 24 24"><path d="M7 12.4l3.2 3.2L17.2 8.6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16"/></svg></span>Qualified K‑12 expense</div>
+          <div class="chk" id="c3"><span class="cb"><span class="fill"></span><svg viewBox="0 0 24 24"><path d="M7 12.4l3.2 3.2L17.2 8.6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16"/></svg></span>Paid straight to NovaMath</div>
         </div>
-        <div class="covered" id="covered"><span class="big">$399.00</span><span class="lab" style="color:var(--green)">Paid directly to NovaMath</span></div>
-        <div class="go" id="go3">Return to NovaMath</div>
+        <div class="award"><span id="award-amt">$399.00</span><span class="lab" id="award-lab">Your scholarship</span></div>
+        <canvas class="dz" id="dz-p3"></canvas>
+      </div>
+      <canvas class="dz" id="dz-sheet"></canvas>
+    </div>
+    <div id="chip">$399.00</div>
+
+    <!-- ======================================== founder side -->
+    <div id="say"><span class="wd" data-b="51.5">You</span> <span class="wd" data-b="52">get</span> <span class="wd" data-b="52.5">paid</span> <span class="wd acc" data-b="53">in full.</span></div>
+    <div class="foot" id="say-foot" data-text="Paid out by the partner SGO · no paperwork for you"></div>
+    <div class="card" id="dash">
+      <div class="dh"><div class="mlogo">N</div><span class="t">NovaMath · Payouts</span><span class="live lab"><i></i>Live</span></div>
+      <div class="kpis">
+        <div class="kpi"><div class="lab">Scholarship revenue · December</div><div class="v" id="rev">$47,801</div></div>
+        <div class="kpi"><div class="lab">Families paid with Passport</div><div class="v" id="fam">120</div></div>
+        <div class="kpi"><div class="lab">Days to payout</div><div class="v">2.1</div></div>
+      </div>
+      <div class="rows">
+        <div class="row new" id="newrow"><div class="hl" id="newhl"></div><span class="d" id="dot"></span><span class="rt">Maya R.</span><span class="rt">Annual plan</span><span class="rt">Hometown Scholarships</span><span class="m rt">+$399.00</span><span class="s rt">Paid</span></div>
+        <div class="row"><span class="d"></span><span>Leo T.</span><span>Annual plan</span><span>Hometown Scholarships</span><span class="m">+$399.00</span><span class="s">Paid</span></div>
+        <div class="row"><span class="d"></span><span>Ava K.</span><span>Monthly plan</span><span>Lone Star SGO</span><span class="m">+$39.00</span><span class="s">Paid</span></div>
+        <div class="row"><span class="d"></span><span>Noah P.</span><span>Annual plan</span><span>Hometown Scholarships</span><span class="m">+$399.00</span><span class="s">Paid</span></div>
+        <div class="row"><span class="d"></span><span>Zoe M.</span><span>Annual plan</span><span>Lone Star SGO</span><span class="m">+$399.00</span><span class="s">Paid</span></div>
       </div>
     </div>
 
-    <div id="ripple"></div>
-    <div id="cursor"><svg viewBox="0 0 40 40"><path d="M9 5.5v25.2l6.6-6.1 4.2 9.6 4.3-1.9-4.2-9.4 9-.4z" fill="#0C1011" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/></svg></div>
-  </div></div>
+    <div id="cursor"><div id="ripple"></div><svg id="cur-pt"></svg><svg id="cur-grab"></svg></div>
+  </div>
 
-  <!-- 4. Interstitials with floating cards -->
-  <div class="scene" id="s-v"><div class="push">
-    <div class="hlbox"><div class="hl"><span class="w">Verify</span> <span class="w">income</span> <span class="w c-teal">once.</span></div></div>
-  </div></div>
-  <div class="scene" id="s-p"><div class="push">
-    <div class="hlbox"><div class="hl"><span class="w">You</span> <span class="w">get</span> <span class="w">paid</span> <span class="w c-green">in</span> <span class="w c-green">full.</span></div></div>
-  </div></div>
-
-  <!-- 5. End card -->
-  <div class="scene" id="end">
-    <div id="lockup"><span class="mk"></span><span class="m"><span class="word w">Passport</span></span></div>
-    <div id="endtag"><span class="m"><span class="w">The scholarship button for K‑12 software.</span></span></div>
-    <div id="endcta"><span class="lab">Launching Q1 2027</span><span class="ctab">Become a founding partner</span></div>
+  <!-- ======================================== end card -->
+  <div id="end">
+    <svg id="end-mark" viewBox="0 0 64 64">
+      <rect id="em-tile" width="64" height="64" rx="16" fill="#0B0B0C"/>
+      <rect id="em-stem" x="17" y="14" width="11" height="36" rx="5.5" fill="#fff"/>
+      <circle id="em-disc" cx="35" cy="26.5" r="12.5" fill="#2F5BFF"/>
+    </svg>
+    <div id="end-word">Passport</div>
+    <div id="end-tag"><span class="ln"><span class="wd" data-b="63">The</span> <span class="wd" data-b="63.4">scholarship</span> <span class="wd" data-b="63.8">button</span> <span class="wd" data-b="64.2">for</span> <span class="wd" data-b="64.6">K‑12</span> <span class="wd" data-b="65">software.</span></span></div>
+    <div id="end-cta"><span class="lab" id="cta-l" style="font-size:14px"></span><span class="btn" id="cta-b">Become a founding partner</span></div>
   </div>
 </div>
 
 <script>
 /* ============================================================== music grid */
 const q = new URLSearchParams(location.search);
-const bpm = parseFloat(q.get('bpm') || 118), off = parseFloat(q.get('offset') || 0);   // render.mjs passes the track's own
+const bpm = parseFloat(q.get('bpm') || 123), off = parseFloat(q.get('offset') || 0);   // render.mjs passes the track's own
 const SPB = 60 / bpm;
 const B = b => off + b * SPB;            // beat -> seconds
 const LEN = 76;                          // beats
-const DUR = B(LEN) + 0.4;
+const DUR = B(LEN) + 0.5;
+const DROP = 48;                         // the music drops on this beat: the $0 moment
 
 /* ============================================================== assets */
-const MARK = '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#174F60"/><path d="M10.5 7.5h8a6.5 6.5 0 0 1 0 13h-4v4h-4v-17Z" fill="#fff"/><circle cx="18.25" cy="14" r="2.75" fill="#EBAE2A"/></svg>';
-const CHECK = (bg, fg, s) => `<svg viewBox="0 0 20 20" width="${s}" height="${s}"><circle cx="10" cy="10" r="10" fill="${bg}"/><path d="M5.8 10.3l2.8 2.8 5.6-6" fill="none" stroke="${fg}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-document.querySelectorAll('.mk').forEach(e => { e.innerHTML = MARK; });
-document.querySelectorAll('.ck').forEach(e => e.outerHTML = CHECK('#1E7141', '#fff', e.classList.contains('sm') ? 16 : 20));
-document.querySelectorAll('.ckw').forEach(e => e.outerHTML = CHECK('#fff', '#1E7141', 22));
-// wrap every headline word in a mask so it slides up from under a line
-document.querySelectorAll('.hl .w, .foot .w').forEach(w => { const m = document.createElement('span'); m.className = 'm'; w.replaceWith(m); m.appendChild(w); });
+const ACC = '#2F5BFF';
+const MARK = inv => `<svg viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${inv ? '#fff' : '#0B0B0C'}"/><rect x="17" y="14" width="11" height="36" rx="5.5" fill="${inv ? '#0B0B0C' : '#fff'}"/><circle cx="35" cy="26.5" r="12.5" fill="${ACC}"/></svg>`;
+document.querySelectorAll('.ppay .mk, #mf-b .mk').forEach(e => { e.innerHTML = MARK(true); });
+document.querySelectorAll('.sh-head .mk').forEach(e => { e.innerHTML = MARK(false); });
+
+/* big pixel-art cursors, drawn from a grid: X ink outline, o white */
+const PT = ['......XX.........', '.....XooX........', '.....XooX........', '.....XooX........', '.....XooX........', '.....XooXXX......',
+  '.....XooXooXXX...', '.....XooXooXooXX.', '..XX.XooXooXooXoX', '.XooXXooooooooooX', '.XoooXooooooooooX', '..XooXooooooooooX',
+  '..XoooooooooooooX', '...XooooooooooooX', '...XoooooooooooX.', '....XooooooooooX.', '....XoooooooooX..', '.....XooooooooX..', '.....XooooooooX..', '.....XXXXXXXXXX..'];
+const GR = ['....XX.XX.XX....', '...XooXooXooXX..', '...XooXooXooXoX.', '.XXXooooooooXoX.', 'XooXoooooooooooX',
+  'XoooooooooooooX.', '.XooooooooooooX.', '..XoooooooooooX.', '..XooooooooooX..', '...XoooooooooX..', '...XoooooooooX..', '...XXXXXXXXXXX..'];
+const PX = 4;
+function pixelSvg(el, g, hx, hy) {
+  const w = g[0].length, h = g.length;
+  let s = '';
+  g.forEach((r, y) => [...r].forEach((c, x) => { if (c !== '.') s += `<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${c === 'X' ? '#0B0B0C' : '#fff'}"/>`; }));
+  el.setAttribute('viewBox', `0 0 ${w} ${h}`); el.setAttribute('width', w * PX); el.setAttribute('height', h * PX);
+  el.style.left = -hx * PX + 'px'; el.style.top = -hy * PX + 'px'; el.innerHTML = s;
+}
+pixelSvg(document.getElementById('cur-pt'), PT, 6.5, 0.5);
+pixelSvg(document.getElementById('cur-grab'), GR, 8, 5);
 
 /* ============================================================== easing */
 function bez(x1, y1, x2, y2) {
@@ -330,23 +354,25 @@ function bez(x1, y1, x2, y2) {
     for (let i = 0; i < 10; i++) { const s = slope(t, x1, x2); if (Math.abs(s) < 1e-6) break; t -= (calc(t, x1, x2) - x) / s; }
     return calc(t, y1, y2); };
 }
-const EO = bez(0.16, 1, 0.3, 1);       // entries
-const E = bez(0.2, 0, 0, 1);           // the product's own ease
-const EIO = bez(0.65, 0, 0.35, 1);     // moves
-const CUR_E = bez(0.45, 0, 0.12, 1);   // cursor: gentle start, soft landing
-const EI = bez(0.55, 0, 0.9, 0.4);     // exits
+const EO = bez(0.16, 1, 0.3, 1);       // entries: fast in, long settle
+const E = bez(0.2, 0, 0, 1);
+const EIO = bez(0.7, 0, 0.2, 1);       // moves: decisive
+const CUR_E = bez(0.5, 0, 0.1, 1);     // cursor
+const EI = bez(0.6, 0, 0.9, 0.3);      // exits
 const LIN = x => x;
 const cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const L = (a, b, u) => a + (b - a) * u;
-const P = (t, a, b, e = E) => e(cl((t - B(a)) / (B(b) - B(a))));   // progress between two beats
+const P = (t, a, b, e = E) => e(cl((t - B(a)) / (B(b) - B(a))));
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const st = (el, o) => Object.assign(el.style, o);
 const show = (el, on) => { el.style.display = on ? '' : 'none'; };
-const usd = n => '$' + Math.round(n).toLocaleString('en-US');
 const inB = (t, a, b) => t >= B(a) && t < B(b);
-const press = (t, b, amt = 0.03) => { const u = (t - B(b)) / 0.26; return u >= 0 && u < 1 ? 1 - Math.sin(Math.PI * u) * amt : 1; };
+const usd = n => '$' + Math.round(n).toLocaleString('en-US');
+const press = (t, b, amt = 0.04) => { const u = (t - B(b)) / 0.24; return u >= 0 && u < 1 ? 1 - Math.sin(Math.PI * u) * amt : 1; };
+const hash = (a, b = 0) => { let h = Math.imul((a * 2654435761) ^ (b * 40503 + 977), 2246822519); h ^= h >>> 13; h = Math.imul(h, 3266489917); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+function mix(c1, c2, u) { const p = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); const a = p(c1), b = p(c2); return `rgb(${a.map((v, i) => Math.round(L(v, b[i], u))).join(',')})`; }
 
-/* smooth path through keys (monotone cubic Hermite): velocity stays continuous through each key, holds stay still */
+/* monotone cubic path through keys: the camera's speed never jumps */
 function track(keys, t) {
   const n = keys.length;
   if (t <= keys[0][0]) return keys[0].slice(1);
@@ -367,83 +393,171 @@ function track(keys, t) {
   });
 }
 
-/* ============================================================== floating cards + dots */
-const ICON = {
-  sum: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 5H7l6 7-6 7h10"/></svg>',
-  code: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4M16 8l4 4-4 4"/></svg>',
-  book: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5V5.5"/></svg>',
-  app: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="3"/><path d="M11 17h2"/></svg>',
-  cap: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/></svg>',
-  bldg: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V8l7-4 7 4v13M9 21v-6h6v6"/></svg>',
-  doc: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
-  check: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12.5 4 4 8-9"/></svg>',
-  dollar: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M16.5 7.5c-.8-1.3-2.5-2-4.5-2-2.5 0-4 1.2-4 3s1.6 2.6 4 3.1 4 1.3 4 3.2-1.6 3.2-4 3.2c-2.1 0-3.8-.8-4.6-2.2"/></svg>',
-  file: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="m10 14 2 2 4-4"/></svg>',
-};
-const card = (ic, color, a, b) => `<div class="ti" style="background:${color}">${ICON[ic] || ic}</div><div><div class="a">${a}</div>${b ? `<div class="b">${b}</div>` : ''}</div>`;
-// [scene, x, y, html, enter beat (from scene start), depth, extra class]
-const CARDS = [
-  ['s-hook', 470, 300, card('sum', '#174F60', 'Math tutoring', '$60 / session'), 1.2, 1.0],
-  ['s-hook', 1450, 285, card('code', '#3F79D8', 'Coding course', 'Online · 12 weeks'), 1.6, 1.25],
-  ['s-hook', 430, 790, card('book', '#EBAE2A', 'Curriculum', 'Grade 7 set'), 2.0, 1.3],
-  ['s-hook', 1500, 800, card('app', '#2C8C52', 'Learning app', 'Annual plan'), 2.4, 1.05],
-  ['s-hook', 960, 905, card('cap', '#EE766B', 'Private school tuition', 'Fall semester'), 2.8, 0.85],
-  ['s-v', 520, 330, card('bldg', '#174F60', 'Austin Health Partners', 'Payroll · connected'), 0.8, 1.2],
-  ['s-v', 1420, 320, card('doc', '#0C1011', 'W‑2 · 2026', 'Or upload instead'), 1.1, 1.0],
-  ['s-v', 520, 760, card('file', '#EBAE2A', 'SNAP letter', 'Also accepted'), 1.4, 1.3],
-  ['s-v', 1420, 770, card('check', '#1E7141', 'Income verified', 'Saved to your Passport'), 1.7, 1.1],
-  ['s-p', 560, 320, card('dollar', '#1E7141', 'Payout sent', '+$399.00 · Hometown Scholarships'), 0.8, 1.15],
-  ['s-p', 1400, 330, card('N', '#0C1011', 'NovaMath · Annual plan', 'Paid in full'), 1.1, 1.0],
-  ['s-p', 540, 770, card('file', '#174F60', 'Evidence filed', 'No SGO paperwork for you'), 1.4, 1.3],
-  ['s-p', 1400, 770, `<div class="lab" style="font-size:11px">Scholarship revenue</div><div class="v" id="rev">$47,801</div>`, 1.7, 1.05, 'kpi'],
-];
-CARDS.forEach(c => { const d = document.createElement('div'); d.className = 'fc ' + (c[6] || ''); d.innerHTML = c[3]; $('#' + c[0] + ' .push').appendChild(d); c.el = d; });
+/* ============================================================== text effects */
+const GLYPH = '#%&*+=/<>?!@$0123456789abcdefxz';
+// p 0..1: how much of `s` has resolved; the next few characters flicker through glyphs, 24 changes a second
+function scr(s, p, t, salt = 0) {
+  const n = s.length, k = Math.floor(p * n + 1e-6), f = Math.floor(t * 24);
+  if (p >= 1) return s;
+  let o = '';
+  for (let i = 0; i < n; i++) {
+    const c = s[i];
+    if (i < k || c === ' ') o += c;
+    else if (i < k + 6) o += GLYPH[Math.floor(hash(i + salt * 97, f) * GLYPH.length)];
+  }
+  return o.replace(/\s+$/, '');
+}
+function scrIn(el, t, a, b) { const s = el.dataset.text; const p = P(t, a, b, LIN); el.textContent = p <= 0 ? '' : scr(s, p, t, s.length); }
+// a centered line re-centers itself as its words land, the way the reference's sentences grow from the middle
+function measureLines() {
+  $$('.ln').forEach(ln => {
+    const lr = ln.getBoundingClientRect();
+    const items = [...ln.querySelectorAll('[data-b]')].filter(e => e.closest('.ln') === ln).map(e => ({ b: parseFloat(e.dataset.b), r: e.getBoundingClientRect().right - lr.left, l: e.getBoundingClientRect().left - lr.left }));
+    items.sort((a, c) => a.b - c.b);
+    ln._items = items; ln._full = items.length ? items[items.length - 1].r - items[0].l : 0;
+  });
+}
+function recenter(scope, t) {
+  $$(scope + ' .ln').forEach(ln => {
+    const it = ln._items; if (!it || !it.length) return;
+    let vis = 0;
+    it.forEach((e, i) => { const u = EO(cl((t - B(e.b)) / 0.4)); const prev = i ? it[i - 1].r - it[0].l : 0; if (u > 0) vis = L(prev, e.r - it[0].l, u); });
+    ln.style.transform = `translateX(${(ln._full - vis) / 2}px)`;
+  });
+}
+// words pop in at data-b with a blue flash that settles to their color; optional scramble-out from beat `xb`
+function popWords(scope, t, xb) {
+  $$(scope + ' .wd').forEach((w, i) => {
+    if (!w.dataset.text) w.dataset.text = w.textContent;
+    const b = parseFloat(w.dataset.b), dt = t - B(b);
+    const fin = w.classList.contains('acc') ? '#2F5BFF' : '#0B0B0C';
+    let text = w.dataset.text;
+    if (xb != null) { const x = P(t, xb + i * 0.07, xb + i * 0.07 + 0.7, LIN); if (x > 0) text = x >= 1 ? '' : scr(w.dataset.text, 1 - x, t, i * 13 + 1); }
+    w.textContent = text;
+    st(w, { opacity: dt >= 0 ? 1 : 0, transform: `translateY(${(1 - EO(cl(dt / 0.34))) * 22}px)`, color: dt < 0.5 ? mix('#8FA6FF', fin, EO(cl(dt / 0.5))) : fin });
+  });
+}
 
-let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-const PAL = ['#174F60', '#3F79D8', '#EBAE2A', '#2C8C52', '#EE766B', '#86BAC7'];
-const DOTS = Array.from({ length: 22 }, (_, i) => {
-  const d = document.createElement('div'); d.className = 'dot';
-  let x, y; do { x = 120 + rnd() * 1680; y = 80 + rnd() * 920; } while (x > 380 && x < 1540 && y > 360 && y < 720);
-  const s = 7 + rnd() * 7;
-  Object.assign(d.style, { background: PAL[i % PAL.length], width: s + 'px', height: s + 'px', marginLeft: -s / 2 + 'px', marginTop: -s / 2 + 'px' });
-  $('#dots').appendChild(d);
-  return { d, x, y, z: 0.6 + rnd() * 0.9, ph: rnd() * 6.28 };
-});
-const GATHER = Array.from({ length: 16 }, (_, i) => {
-  const d = document.createElement('div'); d.className = 'dot';
-  const a = (i / 16) * Math.PI * 2 + rnd() * 0.3, r = 520 + rnd() * 380, s = 9 + rnd() * 6;
-  Object.assign(d.style, { background: PAL[i % PAL.length], width: s + 'px', height: s + 'px', marginLeft: -s / 2 + 'px', marginTop: -s / 2 + 'px' });
-  $('#end').appendChild(d);
-  return { d, x: 960 + Math.cos(a) * r * 1.3, y: 518 + Math.sin(a) * r * 0.75, k: rnd() };
+/* block dissolve: a canvas over an element, painting blocks of `col` over whatever is not yet revealed, with an
+   accent frontier where the reveal is happening. `out` runs it backwards (the element disappears block by block). */
+function dissolve(id, p, o = {}) {
+  const c = document.getElementById(id); if (!c) return;
+  const host = c.parentElement, W = host.offsetWidth, H = host.offsetHeight, bs = o.bs || 14;
+  const vis = o.out ? p : 1 - p;               // share still covered
+  if (vis <= 0) { c.style.display = 'none'; return; }
+  c.style.display = '';
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  const g = c.getContext('2d'); g.clearRect(0, 0, W, H);
+  const cols = Math.ceil(W / bs), rows = Math.ceil(H / bs), fx = o.fx ?? 0.5, fy = o.fy ?? 0.5, dir = o.dir || 'radial';
+  const maxd = Math.hypot(Math.max(fx, 1 - fx) * W, Math.max(fy, 1 - fy) * H);
+  const k = (1 - vis) * 1.1 - 0.08;            // revealed below k, frontier between k and k + .08
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    let d;
+    if (dir === 'radial') d = Math.hypot((x + .5) * bs - fx * W, (y + .5) * bs - fy * H) / maxd;
+    else if (dir === 'down') d = (y + .5) / rows;
+    else if (dir === 'up') d = 1 - (y + .5) / rows;
+    else d = (x + .5) / cols;
+    const r = d * 0.72 + hash(x * 131 + y, o.seed || 1) * 0.28;
+    if (r > k + 0.08) { g.fillStyle = o.col || '#fff'; g.fillRect(x * bs, y * bs, bs, bs); }
+    else if (r > k) { const h = hash(x + 5, y * 3 + (o.seed || 1)); g.fillStyle = h > 0.55 ? ACC : h > 0.3 ? '#C4D1FF' : (o.col || '#fff'); g.fillRect(x * bs, y * bs, bs, bs); }
+  }
+}
+/* the same, but cutting holes in the element itself (so what is behind shows through) */
+function punch(host, p, seed) {
+  const W = host.offsetWidth, H = host.offsetHeight, bs = 20, cols = Math.ceil(W / bs), rows = Math.ceil(H / bs);
+  if (p <= 0) return false;
+  let path = '';
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const r = (y + .5) / rows * 0.7 + hash(x * 31 + y, seed) * 0.3;     // bottom rows go first
+    if (1 - r < p * 1.1 - 0.05) path += `M${x * bs} ${y * bs}h${bs}v${bs}h${-bs}z`;
+  }
+  host.style.clipPath = `path(evenodd, "M0 0H${W}V${H}H0Z${path}")`;
+  return true;
+}
+
+/* a stepped, pixel-edged rectangle for clip-path: the edges jitter in block-sized steps while `amp` > 0 */
+function jagged(l, t, r, b, bs, amp, seed) {
+  const pts = [];
+  const j = (i, side) => Math.round(hash(i, seed * 7 + side) * amp / bs) * bs;
+  for (let x = l, i = 0; x < r; x += bs, i++) { const y = t + j(i, 1); pts.push([x, y], [Math.min(r, x + bs), y]); }
+  for (let y = t, i = 0; y < b; y += bs, i++) { const x = r - j(i, 2); pts.push([x, y], [x, Math.min(b, y + bs)]); }
+  for (let x = r, i = 0; x > l; x -= bs, i++) { const y = b - j(i, 3); pts.push([x, y], [Math.max(l, x - bs), y]); }
+  for (let y = b, i = 0; y > t; y -= bs, i++) { const x = l + j(i, 4); pts.push([x, y], [x, Math.max(t, y - bs)]); }
+  return 'polygon(' + pts.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(',') + ')';
+}
+
+/* ============================================================== slices (step 2) */
+const SL = [
+  { w: 20, bg: '#0B0B0C' }, { w: 28, bg: '#DFE6FF' }, { w: 38, bg: '#EDE8DF' }, { w: 50, bg: '#2F5BFF' },
+  { w: 250, bg: '#fff', main: true }, { w: 50, bg: '#E4E4E7' }, { w: 38, bg: '#0B0B0C' }, { w: 28, bg: '#C4D1FF' }, { w: 20, bg: '#EDE8DF' },
+];
+SL.forEach((s, i) => {
+  const d = document.createElement('div'); d.className = 'sl';
+  d.style.background = s.bg;
+  if (s.main) { d.style.boxShadow = 'inset 0 0 0 1px #D9D9DE'; d.innerHTML = `<div class="in"><div style="width:52px;height:52px;border-radius:13px;background:#0B0B0C;display:grid;place-items:center"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V8l7-4 7 4v13M9 21v-6h6v6"/></svg></div><div style="font:600 18px var(--sans);margin-top:18px;letter-spacing:-.01em">Connect payroll</div><div style="font:500 14px var(--sans);color:#6E6E75;margin-top:4px">About 15 seconds</div><div class="lab" style="margin-top:44px;font-size:11px;color:#2F5BFF">Recommended</div></div>`; }
+  else if (i % 2 === 0) d.innerHTML = '<div style="position:absolute;left:7px;right:7px;top:20px;height:3px;background:rgba(127,127,127,.4);border-radius:2px"></div><div style="position:absolute;left:7px;right:11px;top:30px;height:3px;background:rgba(127,127,127,.28);border-radius:2px"></div>';
+  $('#slices').appendChild(d); s.el = d;
 });
 
 /* ============================================================== world layout */
 let M = {}, CAM, CUR;
-const CLICKS = [21.0, 22.55, 29.3, 35.6, 39.0, 49.2];
 const SFX = [];
-function rect(el) { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.left, t: r.top, w: r.width, h: r.height }; }
+const CLICKS = [18.1, 21.1, 23.4, 25.1, 29.3, 32.0, 47.9];
+function rect(el) { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }
 function measure() {
-  st($('#cam'), { transform: 'none' });
-  for (const [k, s] of Object.entries({ pp: '#pp', card: '#cardnum', name: '#i-name', go1: '#go1', opt1: '#opt1', res1: '#res1', go3: '#go3', sheet: '#sheet', total: '.total', slot: '#slot' })) M[k] = rect($(s));
-  const Z0 = 1.6, sy = M.sheet.y;
+  st($('#w'), { transform: 'none' });
+  st($('#sheet'), { display: 'block' }); st($('#chip'), { display: 'flex' });
+  // the hook is placed so its scholarship pill sits exactly on the checkout's Passport button
+  M.pp = rect($('#pp'));
+  const pill0 = rect($('#pill'));
+  st($('#hook'), { left: (M.pp.x - pill0.x) + 'px', top: (M.pp.y - pill0.y) + 'px' });
+  M.pill = rect($('#pill')); M.hook = rect($('#hook'));
+  st($('#pill'), { width: M.pill.w + 'px' }); st($('#hook'), { width: M.hook.w + 'px' });   // keep the layout fixed while words are empty
+  const hf = $('#hook-foot'); st(hf, { left: (M.hook.x - hf.offsetWidth / 2) + 'px', top: (M.hook.b + 30) + 'px' });
+  const nw = $('#now'); st(nw, { left: (M.pp.x - nw.offsetWidth / 2) + 'px', top: (M.pp.t - 138) + 'px' });
+  M.now = rect(nw);
+  for (const [k, s] of Object.entries({ co: '#checkout', sheet: '#sheet', name: '#i-name', zip: '#i-zip', hh: '#hh-plus', limit: '#limit', go1: '#go1',
+    slices: '#slices', award: '#award-amt', total: '.total', sch: '#li-sch', dash: '#dash', say: '#say', dot: '#dot', chip: '#chip' })) M[k] = rect($(s));
+  M.sch.y = M.sch.t + 19;                      // the scholarship line, once open (38px tall)
+  st($('#sheet'), { display: 'none' }); st($('#chip'), { display: 'none' });
+  const sx = M.sheet.x, sy = M.sheet.y;
+  const lz = Math.log;
   CAM = [
-    [14, M.pp.x, M.pp.y, Z0], [14.7, M.pp.x, M.pp.y, Z0], [17.2, 960, 540, 1.12], [20.2, 1035, 505, 1.2], [21.1, 1030, 495, 1.24],
-    [23.0, 960, sy - 30, 1.42], [27.5, 960, sy + 25, 1.42], [30, 960, sy + 32, 1.42],
-    [34, 960, sy - 30, 1.44], [40, 960, sy + 12, 1.44], [44, 960, sy + 14, 1.44], [49.4, 960, sy + 24, 1.42],
-    [51.6, M.total.x - 60, M.total.y - 62, 1.78], [54.6, M.total.x - 52, M.total.y - 72, 1.86], [58, 1000, 530, 1.12],
+    [0, M.hook.x, M.hook.y + 16, lz(1.0)], [6.6, M.hook.x, M.hook.y + 8, lz(1.07)],
+    [8.8, M.pp.x, M.pp.y - 44, lz(1.5)], [12.4, M.pp.x, M.pp.y - 58, lz(1.58)],
+    [15.6, 960, 540, lz(1.0)], [17.6, 1050, 480, lz(1.1)],
+    [20.4, sx, sy, lz(1.3)], [21.6, M.name.x - 40, M.name.y + 34, lz(1.85)], [23.0, M.name.x + 10, M.name.y + 38, lz(1.9)],
+    [24.4, M.zip.x + 50, M.zip.y + 34, lz(1.85)], [25.6, M.hh.x - 110, M.hh.y + 24, lz(1.8)], [27.4, M.limit.x, M.limit.y + 30, lz(1.6)],
+    [29.0, sx, sy + 40, lz(1.38)], [31.6, sx, M.slices.y - 20, lz(1.45)], [34.6, sx, M.slices.y + 40, lz(1.5)], [36.8, sx, sy + 10, lz(1.36)],
+    [40.2, sx, sy + 70, lz(1.42)], [42.4, M.award.x + 60, M.award.y - 40, lz(1.62)], [43.4, M.award.x + 70, M.award.y - 36, lz(1.64)],
+    [46.6, 860, 560, lz(1.06)], [47.6, 880, 552, lz(1.0)], [48.0, 880, 550, lz(1.0)], [49.6, 920, 548, lz(1.03)],
+    [51.4, M.dash.x, M.dash.y - 80, lz(0.98)], [56.0, M.dash.x - 10, M.dash.y - 70, lz(1.05)],
+    [57.2, M.dot.x + 40, M.dot.y, lz(1.4)], [58.8, M.dot.x, M.dot.y, lz(24)],
   ].map(([b, ...v]) => [B(b), ...v]);
+  const chipW = M.chip.w * 0.27;
+  M.land = { x: M.sch.r - chipW, y: M.sch.y - 76 * 0.27 / 2 };
   CUR = [
-    [17.6, 1660, 1100], [19.0, M.card.x + 90, M.card.y + 6], [19.6, M.card.x + 90, M.card.y + 6], [20.9, M.pp.x + 40, M.pp.y + 8], [21.6, M.pp.x + 40, M.pp.y + 8],
-    [22.5, M.name.x + 150, M.name.y + 6], [27.6, M.name.x + 175, M.name.y + 70], [29.2, M.go1.x + 60, M.go1.y + 6], [30, M.go1.x + 60, M.go1.y + 6],
-    [34, M.opt1.x + 140, M.opt1.y + 170], [35.5, M.opt1.x + 40, M.opt1.y + 6], [36.6, M.opt1.x + 90, M.opt1.y + 70], [38.9, M.res1.x - 40, M.res1.y + 4],
-    [40.2, M.res1.x + 50, M.res1.y + 130], [44, M.res1.x + 120, M.res1.y + 230], [47.6, M.go3.x + 150, M.go3.y + 100], [49.1, M.go3.x + 50, M.go3.y + 6], [50, M.go3.x + 50, M.go3.y + 6],
+    [15.4, 1780, 1060], [17.4, M.pp.x + 60, M.pp.y + 12], [18.1, M.pp.x + 60, M.pp.y + 12],
+    [20.6, M.name.x + 120, M.name.y + 8], [21.1, M.name.x + 120, M.name.y + 8], [22.8, M.name.x + 170, M.name.y + 60],
+    [23.4, M.zip.x + 60, M.zip.y + 8], [24.6, M.zip.x + 90, M.zip.y + 60], [25.1, M.hh.x + 4, M.hh.y + 6], [26.6, M.go1.x + 190, M.go1.y - 40],
+    [28.5, M.go1.x + 70, M.go1.y + 8], [29.3, M.go1.x + 70, M.go1.y + 8], [31.2, M.slices.x + 60, M.slices.y + 130], [32.0, M.slices.x + 40, M.slices.y + 20],
+    [32.4, M.slices.x + 40, M.slices.y + 20], [34.0, M.slices.x + 230, M.slices.y + 230], [41.0, M.slices.x + 220, M.slices.y + 270],
+    [42.6, M.award.x - 30, M.award.y + 8], [43.6, M.award.x - 30, M.award.y + 8],
+    [47.3, M.land.x + 70, M.land.y + 50], [47.9, M.land.x + 70, M.land.y + 50], [49.6, M.land.x + 360, M.land.y + 640],
   ].map(([b, x, y]) => [B(b), x, y]);
 
-  CLICKS.forEach(b => SFX.push({ t: B(b), k: 'click' }));
-  const typ = (a, b, n) => { for (let i = 0; i < n; i++) SFX.push({ t: B(a) + (B(b) - B(a)) * i / n, k: 'key' }); };
-  typ(22.8, 24.0, 11); typ(24.5, 25.3, 5); typ(26.1, 26.15, 1); typ(36.8, 38.0, 13);
-  [[25.6, 'tick'], [26.7, 'tick'], [40.5, 'tick'], [41.7, 'chime'], [45.2, 'tick'], [46.0, 'tick'], [46.8, 'tick'], [53.3, 'chime2']]
-    .forEach(([b, k]) => SFX.push({ t: B(b), k }));
+  const S = (b, k) => SFX.push({ t: B(b), k });
+  [0, 0.5, 1, 1.75, 2.5, 3, 3.5].forEach(b => S(b, 'pop'));
+  S(1, 'tick'); S(4, 'whoosh'); S(4.4, 'pop'); S(6.6, 'glitch'); S(8.1, 'sheet'); [10, 10.5, 11, 11.5].forEach(b => S(b, 'pop'));
+  S(12.6, 'glitch'); S(12.9, 'whoosh'); CLICKS.forEach(b => S(b, 'click'));
+  S(18.2, 'sheet');
+  const typ = (a, b, n) => { for (let i = 0; i < n; i++) S(a + (b - a) * i / n, 'key'); };
+  typ(21.3, 22.8, 11); typ(23.6, 24.4, 5);
+  S(24.6, 'tick'); S(26.2, 'tick'); S(29.3, 'glitch'); [29.6, 30, 30.4].forEach(b => S(b, 'pop')); S(29.9, 'whoosh');
+  S(32.2, 'glitch'); S(35.6, 'chime'); S(36.6, 'glitch'); [38.4, 39, 39.6].forEach(b => S(b, 'tick')); S(40.3, 'chime2');
+  S(43.6, 'tick'); S(43.8, 'glitch');
+  S(49.7, 'whoosh'); [51.5, 52, 52.5, 53].forEach(b => S(b, 'pop')); S(57.2, 'whoosh'); S(59.6, 'tick'); S(61.2, 'glitch');
+  [63, 63.4, 63.8, 64.2, 64.6, 65].forEach(b => S(b, 'pop')); S(66.6, 'tick');
 }
 
 function cursorAt(t) {
@@ -452,194 +566,218 @@ function cursorAt(t) {
     const a = CUR[i], b = CUR[i + 1];
     if (t <= b[0]) {
       const u = CUR_E(cl((t - a[0]) / (b[0] - a[0])));
-      const dx = b[1] - a[1], dy = b[2] - a[2], arc = Math.sin(Math.PI * u) * 0.07;
+      const dx = b[1] - a[1], dy = b[2] - a[2], arc = Math.sin(Math.PI * u) * 0.06;
       return [L(a[1], b[1], u) - dy * arc, L(a[2], b[2], u) + dx * arc];
     }
   }
   return CUR[CUR.length - 1].slice(1);
 }
-
-/* headline words slide up from under a line; exit slides them on up and out */
-function words(scope, t, b0, gap, bOut) {
-  $$(scope + ' .hl .w, ' + scope + ' .foot .w').forEach((w, i) => {
-    const u = P(t, b0 + i * gap, b0 + i * gap + 1.1, EO);
-    let y = (1 - u) * 112;
-    if (bOut != null) y -= P(t, bOut + i * 0.06, bOut + i * 0.06 + 0.55, EI) * 112;
-    w.style.transform = `translateY(${y}%)`;
-  });
-}
 function typed(sel, t, a, b) { const tx = $(sel + ' .tx'); tx.textContent = tx.dataset.text.slice(0, Math.round(tx.dataset.text.length * cl((t - B(a)) / (B(b) - B(a))))); }
 function caret(sel, t, a, b) { $(sel + ' .caret').style.opacity = t >= B(a) && t < B(b) && (t < B(b) - 0.25 || Math.floor(t * 2.4) % 2 === 0) ? 1 : 0; }
-function checkRow(id, t, b) {
-  const r = $(id);
-  r.querySelector('.fill').style.transform = `scale(${P(t, b, b + 0.7, EO)})`;
-  r.querySelector('path').setAttribute('stroke-dashoffset', 16 * (1 - P(t, b + 0.2, b + 0.8)));
-  r.style.opacity = L(0.35, 1, P(t, b - 0.6, b));
-}
-function rise(el, t, b, dist = 14, len = 1.0) { const u = P(t, b, b + len, EO); st(el, { opacity: P(t, b, b + len * 0.5), transform: `translateY(${(1 - u) * dist}px)` }); }
+function rise(el, t, b, dist = 16, len = 0.8) { const u = P(t, b, b + len, EO); st(el, { opacity: P(t, b, b + len * 0.4, LIN), transform: `translateY(${(1 - u) * dist}px)` }); }
 
-/* a type scene: a slow push, cards float in and drift outward with depth */
-function typeScene(id, t, b0, b1) {
-  const on = inB(t, b0, b1);
-  show($('#' + id), on);
-  if (!on) return;
-  const age = (t - B(b0)) / (B(b1) - B(b0));
-  $('#' + id + ' .push').style.transform = `scale(${L(1, 1.045, age)})`;
-  CARDS.filter(c => c[0] === id).forEach(c => {
-    const [, x, y, , eb, z] = c;
-    const u = P(t, b0 + eb, b0 + eb + 1.4, EO);
-    const out = P(t, b1 - 0.9, b1, EI);
-    const drift = 1 + age * 0.06 * z;
-    const px = 960 + (x - 960) * drift, py = 540 + (y - 540) * drift + (1 - u) * 26;
-    st(c.el, { left: px + 'px', top: py + 'px', opacity: u * (1 - out), transform: `translate(-50%, -50%) scale(${L(0.94, 1, u) * (1 + age * 0.04 * z)})` });
-  });
-}
-
-/* ============================================================== render(t) */
+/* ============================================================== render */
 function render(t) {
-  /* ---------- dots, behind the type scenes */
-  const sc = [[0, 14], [30, 34], [58, 63]].find(([a, b]) => inB(t, a, b));
-  show($('#dots'), !!sc);
-  if (sc) {
-    const age = t - B(sc[0]);
-    DOTS.forEach(({ d, x, y, z, ph }, i) => {
-      const u = P(t, sc[0] + 0.3 + (i % 6) * 0.15, sc[0] + 1.6 + (i % 6) * 0.15, EO);
-      const k = 1 + age * 0.03 * z;
-      st(d, { left: 960 + (x - 960) * k + Math.sin(age * 0.6 + ph) * 8 + 'px', top: 540 + (y - 540) * k + Math.cos(age * 0.5 + ph) * 6 + 'px', transform: `scale(${u})` });
-    });
+  /* ---------- camera, with a small punch on the drop */
+  const [cx, cy, lzz] = track(CAM, t), z = Math.exp(lzz);
+  const dd = t - B(DROP);
+  const kick = dd >= 0 ? Math.exp(-dd * 6) * Math.sin(Math.min(1, dd / 0.08) * Math.PI / 2) * 0.045 : 0;
+  const zz = z * (1 + kick);
+  const endOn = t >= B(58.8);
+  show($('#w'), !endOn); show($('#end'), endOn);
+  st($('#w'), { transform: `translate(960px,540px) scale(${zz}) translate(${-cx}px,${-cy}px)` });
+
+  /* ---------- hook: words pop, K-12 gets a marquee, the pill wipes in */
+  const hookOn = t < B(9.0);
+  show($('#hook'), hookOn); show($('#hook-foot'), hookOn);
+  if (hookOn) {
+    popWords('#hook', t, 6.6); recenter('#hook', t);
+    const k = P(t, 1, 1.6, EO), kx = t >= B(6.6);
+    $$('#k12 i').forEach((c, i) => { const sx = i % 2 ? -1 : 1, sy = i < 2 ? 1 : -1; st(c, { opacity: k > 0 && !kx ? 1 : 0, transform: `translate(${sx * (1 - k) * 60}px, ${sy * (1 - k) * 30}px)` }); });
+    const pill = $('#pill');
+    st(pill.querySelector('.bgw'), { transform: `scaleX(${P(t, 4, 4.9, EO)})` });
+    st(pill, { opacity: t >= B(4) ? 1 : 0, visibility: t < B(8.1) ? 'visible' : 'hidden' });
+    st(pill.querySelector('.ck'), { transform: `scale(${P(t, 4.4, 5.0, bez(.3, 1.6, .5, 1))})` });
+    const ptx = pill.querySelector('.tx');
+    ptx.textContent = t >= B(4.3) ? scr(ptx.dataset.text, P(t, 4.3, 5.1, LIN), t, 5) : '';
+    const ft = $('#hook-foot');
+    ft.textContent = t < B(6.6) ? (t >= B(5) ? scr(ft.dataset.text, P(t, 5, 6.2, LIN), t, 3) : '') : scr(ft.dataset.text, 1 - P(t, 6.6, 7.4, LIN), t, 3);
   }
 
-  /* ---------- 1. hook */
-  typeScene('s-hook', t, 0, 8);
-  if (inB(t, 0, 8)) words('#s-hook', t, 0.3, 0.22, 7.2);
+  /* ---------- the pill becomes the button */
+  const mOn = inB(t, 8.1, 16.0);
+  show($('#morph'), mOn);
+  if (mOn) {
+    const u = P(t, 8.1, 9.6, EIO), a = M.pill, b = M.pp;
+    const w = L(a.w, b.w, u), h = L(a.h, b.h, u);
+    st($('#morph'), { left: L(a.x, b.x, u) - w / 2 + 'px', top: L(a.y, b.y, u) - h / 2 + 'px', width: w + 'px', height: h + 'px', borderRadius: L(48, 14, u) + 'px',
+      background: u < 1 ? `linear-gradient(90deg, ${mix('#2F5BFF', '#0B0B0C', u)}, ${mix('#5B7CFF', '#0B0B0C', u)})` : '#0B0B0C' });
+    const fa = $('#mf-a'); fa.textContent = scr('federal scholarship', 1 - P(t, 8.1, 8.9, LIN), t, 9);
+    st(fa, { font: `500 ${L(76, 21, u)}px var(--display)`, letterSpacing: '-0.02em', opacity: 1 - P(t, 8.7, 8.95, LIN) });
+    st($('#mf-b'), { opacity: P(t, 8.9, 9.3, LIN), transform: `scale(${L(0.9, 1, P(t, 8.9, 9.6, EO))})` });
+  }
+  show($('#now'), inB(t, 9.8, 13.6));
+  if (inB(t, 9.8, 13.6)) { popWords('#now', t, 12.6); recenter('#now', t); }
 
-  /* ---------- 2. the question; the button leaves the sentence */
-  const inQ = inB(t, 8, 14);
-  show($('#s-q'), inQ); show($('#s-chip'), inQ);
-  if (inQ) {
-    const k = L(1, 1.03, P(t, 8, 12.5, LIN));
-    $('#s-q .push').style.transform = `scale(${k})`;
-    words('#s-q', t, 8.2, 0.24, 12.1);
-    const w = 512, h = 60, u = P(t, 12.3, 14, EIO), ap = P(t, 9.4, 10.6, EO);
-    const s = L(1.3 * k, 1.6, u) * L(0.85, 1, ap);
-    const cx = L(960 + (M.slot.x - 960) * k, 960, u), cy = L(540 + (M.slot.y - 540) * k, 540, u);
-    st($('#chip'), { transform: `translate(${cx - w * s / 2}px, ${cy - h * s / 2}px) scale(${s})`, opacity: P(t, 9.4, 9.9) });
+  /* ---------- checkout: builds outward from the button in blocks */
+  const coOn = t >= B(12.7) && t < B(57.6);
+  show($('#checkout'), coOn);
+  if (coOn) {
+    const p = P(t, 12.8, 15.8, LIN);
+    dissolve('dz-co', p, { fx: (M.pp.x - M.co.l) / M.co.w, fy: (M.pp.y - M.co.t) / M.co.h, bs: 20, col: '#F4F4F4', seed: 3 });
+    st($('#checkout'), { boxShadow: p > 0.3 ? '0 0 0 1px #E4E4E7' : 'none' });
+  }
+  st($('#pp'), { transform: `scale(${press(t, 18.1) * (inB(t, 17.4, 18.1) ? 1.015 : 1)})` });
+  const paid = P(t, DROP - 0.05, DROP + 0.5, EO);
+  st($('#paidbg'), { clipPath: `inset(0 ${(1 - paid) * 100}% 0 0)` });
+  show($('#pp-a'), t < B(DROP + 0.1)); show($('#pp-b'), t >= B(DROP + 0.1));
+  if (t >= B(DROP + 0.1)) $('#pp-b span').textContent = scr('Paid with Passport', P(t, DROP + 0.1, DROP + 0.9, LIN), t, 4);
+
+  // scholarship line and total
+  st($('#li-sch'), { height: P(t, 47.6, 48.0, EO) * 38 + 'px' });
+  st($('#strike'), { transform: `scaleX(${P(t, DROP - 0.25, DROP, EO)})`, opacity: 1 - P(t, DROP + 0.15, DROP + 0.4, LIN) });
+  const amt = $('#amt');
+  if (t < B(DROP + 0.15)) { amt.textContent = '$399.00'; amt.style.color = '#0B0B0C'; }
+  else { amt.textContent = scr('$0.00', P(t, DROP + 0.15, DROP + 0.7, LIN), t, 2); amt.style.color = ACC; }
+
+  /* ---------- the sheet grows out of the button with a stepped pixel edge, and leaves block by block */
+  const shOn = inB(t, 18.15, 45.4);
+  show($('#sheet'), shOn);
+  if (shOn) {
+    const sh = $('#sheet'), S = M.sheet;
+    const u = P(t, 18.15, 19.9, EIO);
+    const bl = M.pp.l - S.l, bt = M.pp.t - S.t, br = M.pp.r - S.l, bb = M.pp.b - S.t;
+    const l = L(bl, 0, u), tt = L(bt, 0, u), r = L(br, S.w, u), b = L(bb, S.h, u);
+    const amp = Math.sin(Math.PI * u) * 46;
+    if (u < 1 && amp > 2) st(sh, { clipPath: jagged(l, tt, r, b, 16, amp, Math.floor(t * 20)) });
+    else st(sh, { clipPath: u < 1 ? `inset(${tt}px ${S.w - r}px ${S.h - b}px ${l}px round 14px)` : 'none' });
+    punch(sh, P(t, 43.8, 45.3, LIN), 12);
+    dissolve('dz-sheet', 0, { out: true });
+    // panels
+    $('#step').textContent = t < B(29.3) ? '1 / 3' : t < B(37) ? '2 / 3' : '3 / 3';
+    const p1 = t < B(29.7), p2 = inB(t, 29.3, 37.2), p3 = t >= B(36.9);
+    show($('#p1'), p1); show($('#p2'), p2); show($('#p3'), p3);
+    if (p1) {
+      scrIn($('#p1 .ttl'), t, 19.4, 20.4);
+      typed('#i-name', t, 21.3, 22.8); caret('#i-name', t, 21.1, 23.3);
+      $('#i-name').classList.toggle('focus', inB(t, 21.1, 23.3));
+      typed('#i-zip', t, 23.6, 24.4); caret('#i-zip', t, 23.4, 24.6);
+      $('#i-zip').classList.toggle('focus', inB(t, 23.4, 24.6));
+      const tk = P(t, 24.6, 25.0, EO); st($('#tok'), { opacity: tk > 0 ? 1 : 0, transform: `scaleX(${L(0.4, 1, tk)})` });
+      scrIn($('#tok .sc'), t, 24.6, 25.4);
+      $('#hh').textContent = t >= B(25.15) ? '4' : '3';
+      st($('#hh'), { transform: `translateY(${t >= B(25.15) ? (1 - P(t, 25.15, 25.5, EO)) * 10 : 0}px)` });
+      $('#lim').textContent = usd(403200 * P(t, 25.6, 26.9, bez(.2, .7, .3, 1)));
+      st($('#go1'), { transform: `scale(${press(t, 29.3)})` });
+      dissolve('dz-p1', P(t, 29.3, 29.7, LIN), { out: true, dir: 'up', bs: 16, col: '#fff', seed: 4 });
+    }
+    if (p2) {
+      popWords('#p2 .ttl', t);
+      scrIn($('#p2 .ttl-sub'), t, 30.4, 31.4);
+      // the accordion: sources open out from the middle; the picked one widens into the connected card
+      const open = i => P(t, 29.9 + Math.abs(i - 4) * 0.16, 31.2 + Math.abs(i - 4) * 0.16, EO);
+      const pick = P(t, 32.1, 33.2, EIO), W = M.slices.w;
+      const widths = SL.map((s, i) => s.main ? L(s.w * open(i), W, pick) : s.w * open(i) * (1 - pick));
+      const gap = 8 * (1 - pick), total = widths.reduce((a, c) => a + c, 0) + gap * (SL.length - 1);
+      let x = (W - total) / 2;
+      SL.forEach((s, i) => { st(s.el, { left: x + 'px', width: widths[i] + 'px', opacity: widths[i] > 0.5 ? 1 : 0, height: (s.main ? L(236, 92, pick) : 236) + 'px', borderRadius: (s.main ? L(12, 16, pick) : 12) + 'px' }); x += widths[i] + gap; });
+      st($('.sl .in'), { opacity: 1 - P(t, 32.1, 32.5, LIN) });
+      show($('#slices'), t < B(33.25));
+      show($('#conn'), t >= B(33.2));
+      dissolve('dz-src', P(t, 33.2, 33.9, LIN), { dir: 'right', bs: 10, col: '#fff', seed: 6 });
+      rise($('#kv1'), t, 33.8); rise($('#kv2'), t, 34.1);
+      $('#wages').textContent = usd(84200 * P(t, 34.1, 35.3, bez(.2, .7, .3, 1)));
+      const ok = P(t, 35.6, 36.1, EO); st($('#ok'), { opacity: ok > 0 ? 1 : 0, transform: `scaleX(${L(0.3, 1, ok)})` });
+      dissolve('dz-p2', P(t, 36.6, 37.0, LIN), { out: true, dir: 'up', bs: 16, col: '#fff', seed: 5 });
+    }
+    if (p3) {
+      scrIn($('#p3 .ttl'), t, 37.0, 37.9); scrIn($('#p3 .ttl-sub'), t, 37.4, 38.3);
+      rise($('#sgo'), t, 37.6);
+      [['#c1', 38.4], ['#c2', 39], ['#c3', 39.6]].forEach(([id, b]) => {
+        const r = $(id); rise(r, t, b - 0.3, 10, 0.5);
+        r.querySelector('.fill').style.transform = `scale(${P(t, b, b + 0.4, EO)})`;
+        r.querySelector('path').setAttribute('stroke-dashoffset', 16 * (1 - P(t, b + 0.1, b + 0.5)));
+      });
+      const aw = $('#award-amt'), lifted = t >= B(43.6);
+      aw.textContent = lifted ? '' : t >= B(40.2) ? scr('$399.00', P(t, 40.2, 40.9, LIN), t, 8) : '';
+      const hov = inB(t, 42.5, 43.6);
+      st(aw, { background: hov ? '#EEF2FF' : 'transparent', boxShadow: hov || lifted ? 'inset 0 0 0 2px #C4D1FF' : 'none' });
+      rise($('#award-lab'), t, 40.6, 8, 0.6);
+    }
   }
 
-  /* ---------- 3. the camera world */
-  const inW = inB(t, 14, 58) && !inB(t, 30, 34);
-  show($('#world'), inW);
-  if (inW) {
-    const [cx, cy, s] = track(CAM, t);
-    st($('#cam'), { transform: `translate(960px, 540px) scale(${s}) translate(${-cx}px, ${-cy}px)` });
+  /* ---------- the grabbed $399 rides the hand from the sheet down into the total */
+  const chipOn = inB(t, 43.6, 48.05);
+  show($('#chip'), chipOn);
+  if (chipOn) {
+    const [hx, hy] = cursorAt(t);
+    const land = P(t, 47.55, 48.0, EIO), lift = P(t, 43.6, 44.0, EO);
+    const k = L(L(1, 1.06, lift), 0.27, land), rot = L(-4 * lift, 0, land);
+    const gx = hx - 90, gy = hy - 46;
+    st($('#chip'), { display: 'flex', left: L(gx, M.land.x, land) + 'px', top: L(gy, M.land.y, land) + 'px', transform: `rotate(${rot}deg) scale(${k})`, opacity: 1 - P(t, 47.9, 48.05, LIN) });
+  }
 
-    // the checkout builds around the button, steps back while the button is the sheet, returns after
-    const build = P(t, 14.6, 16.4);
-    const away = 0;
-    $('#co-bg').style.opacity = build * (1 - away);
-    st($('#co-left'), { opacity: build * (1 - away) });
-    $$('#co-right .cr').forEach((e, i) => { const u = P(t, 14.8 + i * 0.12, 16.6 + i * 0.12, EO); st(e, { opacity: u * (1 - away), transform: `translateY(${(1 - u) * 12}px)` }); });
-    $$('#co-left .cl').forEach((e, i) => { const u = P(t, 15.0 + i * 0.14, 16.8 + i * 0.14, EO); st(e, { transform: `translateY(${(1 - u) * 12}px)`, opacity: u }); });
+  /* ---------- founder side: the payout lands, revenue climbs */
+  const dOn = inB(t, 49.4, 58.8);
+  show($('#dash'), dOn); show($('#say'), dOn); show($('#say-foot'), dOn);
+  if (dOn) {
+    popWords('#say', t);
+    const sf = $('#say-foot'); sf.textContent = t >= B(54) ? scr(sf.dataset.text, P(t, 54, 55.2, LIN), t, 6) : '';
+    const nr = P(t, 51.2, 51.8, EO);
+    st($('#newrow'), { height: nr * 58 + 'px', opacity: nr > 0 ? 1 : 0 });
+    st($('#newhl'), { opacity: (1 - P(t, 53, 56.4, LIN)) * (nr > 0 ? 1 : 0) });
+    $$('#newrow .rt').forEach(e => { e.style.opacity = 1 - P(t, 57.3, 58.2, LIN); });
+    $('#rev').textContent = usd(47801 + 399 * P(t, 51.8, 53.2, bez(.2, .7, .3, 1)));
+    $('#fam').textContent = t >= B(52.2) ? '121' : '120';
+  }
 
-    // the button: pressed, then it is the sheet, then it comes back paid
-    const paid = t >= B(49.6);
-    st($('#pp'), { transform: `scale(${press(t, 21.0)})`, background: paid ? '#1E7141' : '#000' });
-    $('#pp-a').style.opacity = paid ? 0 : 1; $('#pp-b').style.opacity = paid ? 1 : 0;
-
-    // the sheet slides up over the checkout, which steps back; on return it drops away and the checkout comes forward
-    show($('#morph'), false);
-    const sheet = $('#sheet');
-    show(sheet, inB(t, 21.15, 50.6));
-    st(sheet, { transform: `translateY(${(1 - P(t, 21.15, 22.7, EO)) * 820 + P(t, 49.4, 50.6, EI) * 900}px)` });
-    const content = 1;
-    const back = P(t, 21.1, 22.4, EO) * (1 - P(t, 49.6, 50.9, EO));
-    st($('#checkout'), { transform: `scale(${L(1, 0.955, back)})`, opacity: L(1, 0.1, back) });
-
-    $('#stepn').textContent = t < B(32) ? '1 / 3' : t < B(44.2) ? '2 / 3' : '3 / 3';
-    const p1 = $('#p1'), p2 = $('#p2'), p2b = $('#p2b'), p3 = $('#p3');
-    show(p1, t < B(30)); show(p2, inB(t, 33.9, 36.4)); show(p2b, inB(t, 36.1, 44.6)); show(p3, t >= B(44.3));
-    const o1 = P(t, 35.8, 36.3, EI), i1 = P(t, 36.2, 37.1, EO), o2 = P(t, 44.0, 44.5, EI), i2 = P(t, 44.4, 45.3, EO);
-    st(p2, { transform: `translateX(${-o1 * 60}px)`, opacity: content * (1 - o1) });
-    st(p2b, { transform: `translateX(${(1 - i1) * 60 - o2 * 60}px)`, opacity: content * i1 * (1 - o2) });
-    st(p3, { transform: `translateX(${(1 - i2) * 60}px)`, opacity: content * i2 });
-
-    // step 1
-    $('#i-name').classList.toggle('focus', inB(t, 22.6, 24.3)); typed('#i-name', t, 22.8, 24.0); caret('#i-name', t, 22.6, 24.3);
-    st($('#grade'), { opacity: P(t, 24.1, 24.6), transform: `scale(${L(0.9, 1, P(t, 24.1, 25, EO))})` });
-    $('#i-zip').classList.toggle('focus', inB(t, 24.3, 25.8)); typed('#i-zip', t, 24.5, 25.3); caret('#i-zip', t, 24.3, 25.8);
-    rise($('#county'), t, 25.6, 6, 0.8);
-    $('#i-hh').classList.toggle('focus', inB(t, 25.8, 26.6)); typed('#i-hh', t, 26.1, 26.15); caret('#i-hh', t, 25.8, 26.6);
-    rise($('#limit'), t, 26.6, 16, 1.1);
-    $('#limitnum').textContent = usd(403200 * P(t, 26.7, 28.2, EO));
-    $('#go1').style.transform = `scale(${press(t, 29.3)})`;
-
-    // step 2
-    $('#opt1 .sel').style.opacity = P(t, 35.6, 35.9);
-    $('#opt1').style.transform = `scale(${press(t, 35.6, 0.02)})`;
-    typed('#i-emp', t, 36.8, 38.0); caret('#i-emp', t, 36.6, 38.9);
-    $$('#results .res').forEach((r, i) => { const u = P(t, 38.1 + i * 0.15, 38.9 + i * 0.15, EO); st(r, { opacity: u * (1 - P(t, 39.2, 39.6)), transform: `translateY(${(1 - u) * 10}px)` }); });
-    $('#res1 .hov').style.opacity = P(t, 38.5, 38.9);
-    st($('#connecting'), { opacity: P(t, 39.4, 39.8) * (1 - P(t, 40.3, 40.6)) });
-    $('#spin').style.transform = `rotate(${(t - B(39.3)) * 540}deg)`;
-    rise($('#kv1'), t, 40.5, 10, 0.8); rise($('#kv2'), t, 40.8, 10, 0.8);
-    $('#wages').textContent = usd(84200 * P(t, 40.8, 41.7, EO));
-    const vr = P(t, 41.7, 42.9, EO);
-    st($('#ver'), { opacity: P(t, 41.7, 42.1), transform: `translateY(${(1 - vr) * 16}px) scale(${L(0.97, 1, vr)})` });
-    $('#vpath').setAttribute('stroke-dashoffset', 30 * (1 - P(t, 42.0, 42.7)));
-
-    // step 3
-    checkRow('#c1', t, 45.2); checkRow('#c2', t, 46.0); checkRow('#c3', t, 46.8);
-    rise($('#covered'), t, 47.4, 14, 1.0);
-    $('#go3').style.transform = `scale(${press(t, 49.2)})`;
-
-    // totals
-    const li = P(t, 51.8, 52.6, EIO);
-    st($('#li-sch'), { height: `${38 * li}px`, opacity: P(t, 52.0, 52.6) });
-    $('#strike').style.transform = `scaleX(${P(t, 52.7, 53.3, EIO)})`;
-    const roll = P(t, 53.3, 54.1, EO);
-    st($('#amt-old'), { transform: `translateY(${-roll * 56}px)`, opacity: 1 - roll });
-    $('#strike').style.opacity = 1 - roll;
-    st($('#amt-new'), { transform: `translateY(${(1 - roll) * 56}px)`, opacity: roll });
-    rise($('#paidbar'), t, 54.2, 10, 0.9);
-
-    // cursor + ripple
-    show($('#cursor'), inB(t, 17.6, 30) || inB(t, 34, 50));
+  /* ---------- cursor */
+  const curOn = inB(t, 15.4, 49.6);
+  show($('#cursor'), curOn);
+  if (curOn) {
     const [x, y] = cursorAt(t);
-    const down = CLICKS.some(c => t >= B(c) - 0.02 && t < B(c) + 0.13) ? 0.88 : 1;
-    st($('#cursor'), { transform: `translate(${x - 9 * down / s}px, ${y - 5.5 * down / s}px) scale(${down / s})`, opacity: Math.min(P(t, 17.6, 18.1), 1 - P(t, 49.5, 50)) });
-    const lc = CLICKS.filter(c => t >= B(c)).pop();
-    if (lc != null && t - B(lc) < 0.45) {
-      const u = (t - B(lc)) / 0.45, [rx, ry] = cursorAt(B(lc));
-      st($('#ripple'), { opacity: (1 - u) * 0.8, transform: `translate(${rx}px, ${ry}px) scale(${L(0.25, 1, EO(u)) / s})` });
-    } else $('#ripple').style.opacity = 0;
+    const down = CLICKS.reduce((m, b) => m * press(t, b, 0.14), 1);
+    const grab = inB(t, 43.6, 47.9);
+    show($('#cur-pt'), !grab); show($('#cur-grab'), grab);
+    st($('#cursor'), { transform: `translate(${x}px, ${y}px) scale(${down / zz})` });
+    const lc = CLICKS.filter(b => t >= B(b) && t < B(b) + 0.45).pop();
+    if (lc != null) { const u = (t - B(lc)) / 0.45; st($('#ripple'), { opacity: 1 - u, transform: `scale(${0.4 + u * 1.2})` }); } else $('#ripple').style.opacity = 0;
   }
 
-  /* ---------- interstitials */
-  typeScene('s-v', t, 30, 34); if (inB(t, 30, 34)) words('#s-v', t, 30.15, 0.22, 33.3);
-  typeScene('s-p', t, 58, 63);
-  if (inB(t, 58, 63)) { words('#s-p', t, 58.15, 0.2, 62.2); $('#rev').textContent = usd(47801 + 399 * P(t, 60.4, 61.6, EO)); }
-
-  /* ---------- end card: dots gather, the mark pops where they meet, the word follows */
-  const inE = t >= B(63);
-  show($('#end'), inE);
-  if (inE) {
-    GATHER.forEach(({ d, x, y, k }) => {
-      const u = P(t, 63.0 + k * 0.5, 64.6 + k * 0.3, EIO);
-      st(d, { left: L(x, 960, u) + 'px', top: L(y, 518, u) + 'px', opacity: P(t, 63, 63.4) * (1 - P(t, 64.5, 64.9)), transform: `scale(${L(1, 0.4, u)})` });
-    });
-    const pop = P(t, 64.5, 65.6, EO), slide = P(t, 65.4, 66.8, EIO);
-    const lw = $('#lockup').offsetWidth;
-    st($('#lockup'), { transform: `translateX(${L(-48, -lw / 2, slide)}px)` });
-    st($('#lockup .mk'), { transform: `scale(${L(0.3, 1, pop)})`, opacity: P(t, 64.5, 64.8) });
-    $('#lockup .word').style.transform = `translateY(${(1 - P(t, 65.7, 66.9, EO)) * 112}%)`;
-    $('#endtag .w').style.transform = `translateY(${(1 - P(t, 66.6, 67.8, EO)) * 112}%)`;
-    rise($('#endcta'), t, 67.4, 16, 1.2);
+  /* ---------- end: the payout dot becomes the new mark's disc */
+  if (endOn) {
+    const S = 150 / 64;
+    const u = P(t, 58.8, 60.0, EIO);
+    const slide = P(t, 61.0, 62.2, EIO);
+    const ww = M.ww, gapw = 32, totalw = 150 + gapw + ww;
+    const mx = L(960, 960 - totalw / 2 + 75, slide), my = 430;
+    const ox = mx - 75, oy = my - 75;
+    st($('#end-mark'), { transform: `translate(${ox}px, ${oy}px)` });
+    const disc = $('#em-disc');
+    disc.setAttribute('cx', (L(960, ox + 35 * S, u) - ox) / S); disc.setAttribute('cy', (L(540, oy + 26.5 * S, u) - oy) / S); disc.setAttribute('r', L(144, 12.5 * S, u) / S);
+    const stem = P(t, 59.6, 60.4, EO);
+    const sm = $('#em-stem'); sm.setAttribute('y', L(50, 14, stem)); sm.setAttribute('height', Math.max(0.01, 36 * stem)); sm.setAttribute('opacity', stem > 0 ? 1 : 0);
+    const tile = P(t, 59.8, 60.6, EO);
+    const tl = $('#em-tile'); tl.setAttribute('transform', `translate(32 32) scale(${Math.max(0.001, tile)}) translate(-32 -32)`); tl.setAttribute('opacity', tile > 0 ? 1 : 0);
+    const word = $('#end-word');
+    st(word, { left: (mx + 75 + gapw) + 'px', top: (my - 54) + 'px' });
+    word.textContent = t >= B(61.2) ? scr('Passport', P(t, 61.2, 62.2, LIN), t, 1) : '';
+    popWords('#end-tag', t); recenter('#end', t);
+    const cta = $('#cta-l'); cta.textContent = t >= B(66.2) ? scr('Launching Q1 2027', P(t, 66.2, 67.0, LIN), t, 2) : '';
+    const cb = P(t, 66.6, 67.2, EO); st($('#cta-b'), { opacity: cb > 0 ? 1 : 0, transform: `scale(${L(0.86, 1, cb)})` });
   }
 }
 
-/* ============================================================== boot */
 window.DUR = DUR; window.SFX = SFX; window.render = render;
-window.ready = document.fonts.ready.then(() => { measure(); render(0); return true; });
+// music gain over time: the breakdown is quiet once its vocal is gone, so lift it and ease the lift off into the drop
+// ?boost=1 lifts a quiet breakdown under the build-up and lets the drop land at full level (for a club track cut
+// in at its breakdown). The bundled music.mp3 needs no lift.
+window.MUSIC_GAIN = q.has('boost') ? [[0, 2.4], [B(40), 2.4], [B(47.8), 1.0], [DUR, 1.0]] : [[0, 1], [DUR, 1]];
+window.ready = document.fonts.ready.then(() => {
+  // the end word must be measured at its real width before render positions the lockup
+  $('#end').style.display = 'block'; M.ww = $('#end-word').offsetWidth; $('#end').style.display = 'none';
+  measure(); $('#end').style.display = 'block'; measureLines(); $('#end').style.display = 'none'; render(0); return true;
+});
 window.ready.then(() => {
   if (q.has('t')) render(parseFloat(q.get('t')));
   if (q.has('play')) { const t0 = performance.now(); const loop = () => { render(((performance.now() - t0) / 1000) % DUR); requestAnimationFrame(loop); }; loop(); }
