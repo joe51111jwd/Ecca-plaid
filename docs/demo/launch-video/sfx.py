@@ -130,8 +130,11 @@ def main():
         k = cue['k']
         s = SOUNDS[k]() if k == 'key' else cache.setdefault(k, SOUNDS[k]())
         i = int(cue['t'] * SR)
+        if i < 0:  # a negative beat offset can put a cue just before 0:00: keep the part after it
+            s, i = s[-i:], 0
         j = min(n, i + len(s))
-        mix[i:j] += s[: j - i]
+        if j > i:
+            mix[i:j] += s[: j - i]
     # tiny room: two short echoes, then a soft limiter
     for d, g in ((0.031, 0.18), (0.057, 0.10)):
         k = int(d * SR)
