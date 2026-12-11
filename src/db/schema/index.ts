@@ -8,3 +8,4 @@ export * from "./business";
 export * from "./api";
 export * from "./request";
 export * from "./connectors";
+export * from "./stipend";

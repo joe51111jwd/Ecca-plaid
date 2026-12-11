@@ -67,6 +67,7 @@ export const ID_PREFIX = {
   givingCircle: "cir",
   sgoInvoice: "sinv",
   sgoInvoiceLine: "sinl",
+  stipendSignup: "stp",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIX;
