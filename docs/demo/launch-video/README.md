@@ -59,11 +59,11 @@ node docs/demo/launch-video/render.mjs --stills 2,10.9,25.2 --out-dir /tmp/s   #
     `--music-vol`. Every click, build and camera move retimes itself, because they are all written in beats. The
     drop (the amount landing on the checkout) is beat 48, so pick `--music-start` to put the track's drop there.
   - `--boost` lifts the music 2.4x until just before the drop, for a club track cut in at a quiet breakdown.
-  - To use a song with vocals, use only the bars where nobody sings; do not strip the vocal out (it leaves the
-    music watery). Find them with Demucs (`htdemucs_ft --two-stems vocals`): keep bars whose vocal stays 28 dB or
-    more under the music in every 50 ms slice. Loop those bars on their downbeats to fill the film, cutting just
-    before the kick, and shape the build with filters instead (a low-pass opening under the hook, a high-pass riser
-    with the kick pulled out before the drop on beat 48).
+  - To use a song with vocals, subtract the voice from the original song: separate it with Demucs
+    (`htdemucs_ft --two-stems vocals`, which takes the voice and nothing else), line the vocal up with the song
+    (Demucs's output of an MP3 runs 1105 samples late: the encoder delay), and subtract it. Everything that is not
+    voice stays as recorded. Do not use Demucs's own instrumental: it rebuilds the music from its stems, loses the
+    top end and sounds washed out. Looping the few vocal-free bars instead sounds repetitive.
 - **`music.mp3`** is an instrumental track made for this film with ElevenLabs Music v2.5 through Higgsfield.
   It is 40 seconds long, 118 BPM, with a felt kick, a plucked synth arpeggio, sub bass and an airy pad. It settles
   under the end card and fades out.

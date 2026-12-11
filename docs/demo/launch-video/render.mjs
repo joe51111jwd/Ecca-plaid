@@ -85,6 +85,6 @@ const music = resolve(args.music ?? join(here, 'music.mp3'));
 const mStart = Number(args['music-start'] ?? 0), mVol = Number(args['music-vol'] ?? 0.92);
 const fadeIn = mStart > 0 ? `afade=t=in:st=0:d=0.25,` : '';
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', silent, '-ss', String(mStart), '-i', music, '-i', wav,
-  '-filter_complex', `[1:a]atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS,${fadeIn}afade=t=out:st=${(dur - 1.6).toFixed(3)}:d=1.6,volume=${mVol},volume='${gainExpr(gain)}':eval=frame[m];[2:a]volume=0.5[s];[m][s]amix=inputs=2:normalize=0,alimiter=limit=0.95[a]`,
+  '-filter_complex', `[1:a]atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS,${fadeIn}afade=t=out:st=${(dur - 1.6).toFixed(3)}:d=1.6,volume=${mVol},volume='${gainExpr(gain)}':eval=frame[m];[2:a]volume=0.5[s];[m][s]amix=inputs=2:normalize=0,alimiter=limit=0.89:level=0[a]`,
   '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', out], { stdio: 'inherit' });
 console.log('wrote', out);
