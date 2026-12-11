@@ -25,11 +25,11 @@ of the type-driven launch films founders post on X:
 | 0:19 | "Scholarship approved": partner SGO, three checks, $399.00. |
 | 0:22 | The hand grabs the $399.00 and the sheet breaks apart. It drops the amount on the checkout: the scholarship line opens, $0.00 due today, "Paid with Stipend". |
 | 0:25 | A whip pan to NovaMath's payouts: Maya's +$399.00 row lands. "You get paid in full." |
-| 0:29 | The camera dives into Maya's blue dot, which becomes the coin of the Stipend mark; the S draws itself out from under it. "Stipend", "The scholarship button for K-12 software.", Launching Q1 2027, Become a founding partner. |
+| 0:29 | The camera dives into Maya's blue dot, which squares off into the blue pixel of the Stipend mark; the S builds itself pixel by pixel from it. "Stipend", "The scholarship button for K-12 software.", Launching Q1 2027, Become a founding partner. |
 
 The product is now called Stipend (it was Passport). The mark is in `brand/` (`mark.svg`, `mark-inverse.svg`): an ink
-tile and a white S whose top end is a blue coin.
-`brand/options.png` shows it beside the two directions it beat.
+tile and a pixel S on a 5x7 grid whose top end is one blue pixel, the coin. It shares the film's pixel language
+(the hand, the block builds), and at 16px it is still an S. `brand/options.png` shows it with the directions it beat.
 Neither the name nor the mark is in the app yet (`src/lib/brand.ts`, `public/brand/mark.svg`).
 
 Where the numbers come from:
@@ -59,10 +59,11 @@ node docs/demo/launch-video/render.mjs --stills 2,10.9,25.2 --out-dir /tmp/s   #
     `--music-vol`. Every click, build and camera move retimes itself, because they are all written in beats. The
     drop (the amount landing on the checkout) is beat 48, so pick `--music-start` to put the track's drop there.
   - `--boost` lifts the music 2.4x until just before the drop, for a club track cut in at a quiet breakdown.
-  - To use a song with vocals, take the vocal out by subtraction: separate it with Demucs (`htdemucs_ft`), then
-    subtract that vocal from the original song. Do not use Demucs's own instrumental: it rebuilds the music from
-    its stems and sounds watery even where nobody sings. Cut in at a groove, not a breakdown: where the vocal
-    carries a section, nothing clean is left once it is gone.
+  - To use a song with vocals, use only the bars where nobody sings; do not strip the vocal out (it leaves the
+    music watery). Find them with Demucs (`htdemucs_ft --two-stems vocals`): keep bars whose vocal stays 28 dB or
+    more under the music in every 50 ms slice. Loop those bars on their downbeats to fill the film, cutting just
+    before the kick, and shape the build with filters instead (a low-pass opening under the hook, a high-pass riser
+    with the kick pulled out before the drop on beat 48).
 - **`music.mp3`** is an instrumental track made for this film with ElevenLabs Music v2.5 through Higgsfield.
   It is 40 seconds long, 118 BPM, with a felt kick, a plucked synth arpeggio, sub bass and an airy pad. It settles
   under the end card and fades out.
