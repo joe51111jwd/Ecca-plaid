@@ -1,7 +1,7 @@
-# Launch film: the Passport checkout button
+# Launch film: the Stipend checkout button
 
-`../passport-button-launch.mp4` is a 39-second launch film of a parent paying $0 at an EdTech checkout with the
-Passport button. It is 1920x1080, 60fps, H.264, with music and sound effects, and was made for X DMs to K-12
+`../stipend-button-launch.mp4` is a 39-second launch film of a parent paying $0 at an EdTech checkout with the
+Stipend button. It is 1920x1080, 60fps, H.264, with music and sound effects, and was made for X DMs to K-12
 EdTech founders. It follows `../edtech-button-video-prompt.md`.
 
 It is one continuous take: no cuts and no screen shown twice. Each element turns into the next one, in the manner
@@ -9,7 +9,7 @@ of the type-driven launch films founders post on X:
 
 - words pop in one at a time with a blue flash that settles to ink, and the line re-centers as it grows;
 - text leaves and arrives through a glyph scramble;
-- UI builds and breaks in square blocks with a blue frontier, and the Passport sheet grows out of the button with a
+- UI builds and breaks in square blocks with a blue frontier, and the Stipend sheet grows out of the button with a
   stepped, pixel edge;
 - the payment methods open as an accordion of slices;
 - a big pixel hand clicks, grabs and drags, and the camera zooms hard into what it touches;
@@ -18,18 +18,19 @@ of the type-driven launch films founders post on X:
 | Time | Scene |
 | --- | --- |
 | 0:00 | "96% of [K-12] students qualify for a [federal scholarship]". 96% is Treasury's estimate for participating states. |
-| 0:04 | The text scrambles away and the pill morphs into the black "Pay with Passport" button. "Now it's a button." |
-| 0:06 | The NovaMath checkout builds outward from the button in blocks. The hand clicks Passport. |
+| 0:04 | The text scrambles away and the pill morphs into the black "Pay with Stipend" button. "Now it's a button." |
+| 0:06 | The NovaMath checkout builds outward from the button in blocks. The hand clicks Stipend. |
 | 0:09 | The sheet grows out of the button. Step 1: Maya Rivera, ZIP 78701 to Travis County, household of 4, limit $403,200. |
 | 0:15 | "Verify income once." The ways to verify open as slices; payroll widens into Austin Health Partners, wages $84,200, income verified. |
 | 0:19 | "Scholarship approved": partner SGO, three checks, $399.00. |
-| 0:22 | The hand grabs the $399.00 and the sheet breaks apart. It drops the amount on the checkout: the scholarship line opens, $0.00 due today, "Paid with Passport". |
+| 0:22 | The hand grabs the $399.00 and the sheet breaks apart. It drops the amount on the checkout: the scholarship line opens, $0.00 due today, "Paid with Stipend". |
 | 0:25 | A whip pan to NovaMath's payouts: Maya's +$399.00 row lands. "You get paid in full." |
-| 0:29 | The camera dives into Maya's blue dot, which becomes the new Passport mark. "Passport", "The scholarship button for K-12 software.", Launching Q1 2027, Become a founding partner. |
+| 0:29 | The camera dives into Maya's blue dot, which becomes the coin of the Stipend mark; the S draws itself out from under it. "Stipend", "The scholarship button for K-12 software.", Launching Q1 2027, Become a founding partner. |
 
-The mark is in `brand/` (`mark.svg`, `mark-inverse.svg`): an ink tile, a white stem and a blue disc that make a P.
-`brand/options.png` shows it beside the three directions it beat.
-It is not yet the app's logo (`public/brand/mark.svg`).
+The product is now called Stipend (it was Passport). The mark is in `brand/` (`mark.svg`, `mark-inverse.svg`): an ink
+tile and a white S whose top end is a blue coin.
+`brand/options.png` shows it beside the two directions it beat.
+Neither the name nor the mark is in the app yet (`src/lib/brand.ts`, `public/brand/mark.svg`).
 
 Where the numbers come from:
 
@@ -41,7 +42,7 @@ Where the numbers come from:
 ## Make it again
 
 ```bash
-node docs/demo/launch-video/render.mjs                                         # writes docs/demo/passport-button-launch.mp4
+node docs/demo/launch-video/render.mjs                                         # writes docs/demo/stipend-button-launch.mp4
 node docs/demo/launch-video/render.mjs --stills 2,10.9,25.2 --out-dir /tmp/s   # PNG stills to check a change
 ```
 
@@ -58,6 +59,10 @@ node docs/demo/launch-video/render.mjs --stills 2,10.9,25.2 --out-dir /tmp/s   #
     `--music-vol`. Every click, build and camera move retimes itself, because they are all written in beats. The
     drop (the amount landing on the checkout) is beat 48, so pick `--music-start` to put the track's drop there.
   - `--boost` lifts the music 2.4x until just before the drop, for a club track cut in at a quiet breakdown.
+  - To use a song with vocals, take the vocal out by subtraction: separate it with Demucs (`htdemucs_ft`), then
+    subtract that vocal from the original song. Do not use Demucs's own instrumental: it rebuilds the music from
+    its stems and sounds watery even where nobody sings. Cut in at a groove, not a breakdown: where the vocal
+    carries a section, nothing clean is left once it is gone.
 - **`music.mp3`** is an instrumental track made for this film with ElevenLabs Music v2.5 through Higgsfield.
   It is 40 seconds long, 118 BPM, with a felt kick, a plucked synth arpeggio, sub bass and an airy pad. It settles
   under the end card and fades out.

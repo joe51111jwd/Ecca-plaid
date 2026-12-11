@@ -1,6 +1,6 @@
 // Renders index.html to an mp4, one frame at a time.
 //
-//   node docs/demo/launch-video/render.mjs                      -> docs/demo/passport-button-launch.mp4
+//   node docs/demo/launch-video/render.mjs                      -> docs/demo/stipend-button-launch.mp4
 //   node docs/demo/launch-video/render.mjs --stills 1,7.5,20     -> PNG stills in --out-dir (for checking)
 //   node docs/demo/launch-video/render.mjs --fps 30 --out x.mp4  -> quicker draft
 //
@@ -16,7 +16,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const here = dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, all) => (v.startsWith('--') ? a.push([v.slice(2), all[i + 1]?.startsWith('--') ? true : all[i + 1] ?? true]) : 0, a), []));
 const fps = Number(args.fps ?? 60);
-const out = resolve(args.out ?? join(here, '..', 'passport-button-launch.mp4'));
+const out = resolve(args.out ?? join(here, '..', 'stipend-button-launch.mp4'));
 const scale = Number(args.scale ?? 1);
 
 const browser = await chromium.launch();
@@ -86,5 +86,5 @@ const mStart = Number(args['music-start'] ?? 0), mVol = Number(args['music-vol']
 const fadeIn = mStart > 0 ? `afade=t=in:st=0:d=0.25,` : '';
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', silent, '-ss', String(mStart), '-i', music, '-i', wav,
   '-filter_complex', `[1:a]atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS,${fadeIn}afade=t=out:st=${(dur - 1.6).toFixed(3)}:d=1.6,volume=${mVol},volume='${gainExpr(gain)}':eval=frame[m];[2:a]volume=0.5[s];[m][s]amix=inputs=2:normalize=0,alimiter=limit=0.95[a]`,
-  '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], { stdio: 'inherit' });
+  '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '256k', '-shortest', '-movflags', '+faststart', out], { stdio: 'inherit' });
 console.log('wrote', out);
