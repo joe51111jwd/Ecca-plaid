@@ -104,14 +104,34 @@ export const PAYMENT_PARTNER_REQUIRED_MESSAGE =
   "Cards and vendor payouts need a contracted card or payout partner that brings a bank, and none is set up. Record a payment your organization made from its own bank instead.";
 
 /**
- * Whether single-use cards and vendor payouts can be used in `mode`. The only provider is a sandbox, so this fails
- * closed: never for live (real) requests, never in production, and never when DISBURSEMENTS_PROVIDER is "disabled".
- * Recorded payments (the SGO's own bank) do not depend on this.
+ * Whether single-use cards and vendor payouts can be used in `mode`.
+ *  - "disabled": always refused (recorded payments from the SGO's own bank always work).
+ *  - "sandbox": allowed only in test mode outside production (strict fail-closed).
+ *  - "stripe_issuing" / "stripe_connect": requires STRIPE_SECRET_KEY matching mode (sk_live_ for live, sk_test_ for test).
+ *  - "ap_payout": requires AP_PAYOUT_BASE_URL and AP_PAYOUT_API_KEY.
  */
 export function paymentPartnerAvailability(mode: Mode): PaymentPartnerAvailability {
-  if (mode !== "test") return { available: false, reason: "live_mode", message: PAYMENT_PARTNER_REQUIRED_MESSAGE };
-  // Read straight from process.env (like src/server/settings) so a cached env() can never unlock production.
-  if (process.env.NODE_ENV === "production" || isProd()) return { available: false, reason: "production_sandbox", message: PAYMENT_PARTNER_REQUIRED_MESSAGE };
-  if (env().DISBURSEMENTS_PROVIDER !== "sandbox") return { available: false, reason: "provider_disabled", message: PAYMENT_PARTNER_REQUIRED_MESSAGE };
-  return { available: true };
+  const e = env();
+  const provider = e.DISBURSEMENTS_PROVIDER;
+  if (provider === "disabled") return { available: false, reason: "provider_disabled", message: PAYMENT_PARTNER_REQUIRED_MESSAGE };
+  if (provider === "sandbox") {
+    if (mode !== "test") return { available: false, reason: "live_mode", message: PAYMENT_PARTNER_REQUIRED_MESSAGE };
+    // Read straight from process.env (like src/server/settings) so a cached env() can never unlock production.
+    if (process.env.NODE_ENV === "production" || isProd()) return { available: false, reason: "production_sandbox", message: PAYMENT_PARTNER_REQUIRED_MESSAGE };
+    return { available: true };
+  }
+  if (provider === "stripe_issuing" || provider === "stripe_connect") {
+    const key = e.STRIPE_SECRET_KEY ?? "";
+    if (!key) return { available: false, reason: "provider_disabled", message: PAYMENT_PARTNER_REQUIRED_MESSAGE };
+    if (mode === "live" && !key.startsWith("sk_live_")) return { available: false, reason: "live_mode", message: PAYMENT_PARTNER_REQUIRED_MESSAGE };
+    if (mode === "test" && key.startsWith("sk_live_")) return { available: false, reason: "provider_disabled", message: PAYMENT_PARTNER_REQUIRED_MESSAGE };
+    return { available: true };
+  }
+  if (provider === "ap_payout") {
+    if (!e.AP_PAYOUT_BASE_URL || !e.AP_PAYOUT_API_KEY) {
+      return { available: false, reason: "provider_disabled", message: PAYMENT_PARTNER_REQUIRED_MESSAGE };
+    }
+    return { available: true };
+  }
+  return { available: false, reason: "provider_disabled", message: PAYMENT_PARTNER_REQUIRED_MESSAGE };
 }

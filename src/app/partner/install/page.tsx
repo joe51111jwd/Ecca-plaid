@@ -84,6 +84,11 @@ export default async function InstallPage({ searchParams }: { searchParams: Prom
 
       <Section title="3. Paste the snippet" className="mt-10" description="Put it on your checkout page where the button should appear, and fill in the booking for each checkout.">
         <div className="space-y-4">
+          <CodeBlock
+            title="Instant checkout modal (<passport-button> — recommended for EdTech & SaaS)"
+            language="html"
+            code={`<script src="${appOrigin}/embed/button.js" async></script>\n<passport-button\n  publishable-key="${key}"\n  booking-ref="ORDER-2027-001"\n  description="Annual K-12 Subscription"\n  amount-cents="39900"\n  category="academic_tutoring"\n></passport-button>`}
+          />
           <CodeBlock title="Button (sends the family to the hosted page)" language="html" code={embedSnippet(appOrigin, key, "button")} />
           <CodeBlock title="Inline (opens the handoff inside your page)" language="html" code={embedSnippet(appOrigin, key, "inline")} />
           <Alert tone="info">
@@ -235,7 +240,7 @@ export default async function InstallPage({ searchParams }: { searchParams: Prom
               <Badge tone="caution" size="sm">
                 Demo
               </Badge>{" "}
-              See the whole flow on a fictional camp site: <TextLink href={DEMO_CAMP_HOME}>Camp Cedar Creek (demo)</TextLink>.
+              See the instant EdTech checkout modal: <TextLink href="/demo/edtech">NovaMath AI Tutor (demo)</TextLink> · or the camp hold flow: <TextLink href={DEMO_CAMP_HOME}>Camp Cedar Creek (demo)</TextLink>.
             </p>
           ) : null}
         </Card>

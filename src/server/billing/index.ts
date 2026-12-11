@@ -12,6 +12,15 @@
  *  - listInvoices / getInvoice / listSuccessFees / feeSummary   business portal read models
  */
 export { accrueSuccessFee, computeSuccessFeeCents, describeSuccessFee, type FeeLedgerRow, type SuccessFeeTerms } from "./fees";
-export { applyInvoicePaymentUpdate, generateMonthlyInvoices, type InvoiceRunFailure, type InvoiceRunResult } from "./invoicing";
+export { accrueMonthlyPlatformFees, applyInvoicePaymentUpdate, generateMonthlyInvoices, type InvoiceRunFailure, type InvoiceRunResult } from "./invoicing";
+export {
+  generateSgoFeeInvoices,
+  listSgoFeeInvoices,
+  markSgoFeeInvoicePaid,
+  type GenerateSgoInvoicesResult,
+  type SgoFeeInvoiceLineRow,
+  type SgoFeeInvoiceRow,
+  type SgoFeeInvoiceSummary,
+} from "./sgo-invoicing";
 export { feeSummary, getInvoice, listInvoices, listSuccessFees, type FeeSummary, type InvoiceSummary } from "./read";
 export { INVOICE_GENERATE_EVERY_MS, INVOICE_GENERATE_JOB } from "./jobs";

@@ -10,6 +10,8 @@ export const EVENT_TYPES = [
   "donation.refunded",
   "acknowledgment.issued",
   "award.offered",
+  "award.auto_offered",
+  "sgo_connector.decided",
   "handoff.started",
   "handoff.held",
   "handoff.eligible",

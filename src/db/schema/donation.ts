@@ -49,6 +49,8 @@ export const checkoutSessions = pgTable(
     tokenHash: text("token_hash").notNull(),
     /** The signed-in person who started the checkout, when there was one. */
     userId: text("user_id").references(() => users.id),
+    /** Optional giving circle page the donor arrived from (analytics/community grouping only; never earmarks funds). */
+    givingCircleId: text("giving_circle_id"),
     /**
      * Incremented each time a different order is placed from this checkout; part of the payment's idempotency key,
      * so re-placing the same order returns the same payment and a changed order gets a new one.
@@ -76,7 +78,7 @@ export const payments = pgTable(
     id: pk(),
     processor: text("processor").$type<"sandbox" | "stripe">().notNull(),
     processorPaymentId: text("processor_payment_id"),
-    purpose: text("purpose").$type<"donation" | "business_invoice">().notNull(),
+    purpose: text("purpose").$type<"donation" | "business_invoice" | "sgo_fee_invoice">().notNull(),
     checkoutSessionId: text("checkout_session_id").references(() => checkoutSessions.id),
     orgId: text("org_id").references(() => organizations.id),
     amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
@@ -110,6 +112,8 @@ export const donations = pgTable(
     orgId: text("org_id").notNull().references(() => organizations.id), // the SGO
     mode: text("mode").$type<Mode>().notNull().default("test"),
     checkoutSessionId: text("checkout_session_id").notNull().references(() => checkoutSessions.id),
+    /** Optional giving circle that referred this gift (never earmarks for a student). */
+    givingCircleId: text("giving_circle_id"),
     paymentId: text("payment_id").references(() => payments.id),
     donorId: text("donor_id").notNull().references(() => donors.id),
     /** Which taxpayer on the return this contribution belongs to. */
@@ -429,7 +433,7 @@ export const feeLedger = pgTable(
      * purchase-request payment (never from the award). vendor_instant_payout_fee: a vendor chose the instant payout
      * and was shown the fee first (payerOrgId is the vendor's business when it has one, else null).
      */
-    kind: text("kind").$type<"sgo_platform_fee" | "donor_service_fee" | "business_success_fee" | "request_sgo_fee" | "vendor_instant_payout_fee">().notNull(),
+    kind: text("kind").$type<"sgo_platform_fee" | "donor_service_fee" | "business_success_fee" | "business_platform_fee" | "request_sgo_fee" | "vendor_instant_payout_fee">().notNull(),
     mode: text("mode").$type<Mode>().notNull().default("test"),
     amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
     status: text("status").$type<"accrued" | "invoiced" | "paid" | "waived" | "void">().notNull().default("accrued"),

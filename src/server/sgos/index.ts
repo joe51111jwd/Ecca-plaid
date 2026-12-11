@@ -58,3 +58,11 @@ export {
 export { DIRECTORY_LIMITS, getPublicSgo, searchSgos, type PublicSgo, type SearchSgosInput } from "./directory";
 export { EIN_PATTERN, formatLongDate, isSandboxEin, nameKey, normalizeEin, SANDBOX_EIN_PREFIX } from "./identity";
 export { isUsStateCode, normalizeStateCode, stateDateString, stateName, US_STATE_CODES, US_STATES, type UsStateCode } from "./states";
+export {
+  getStateParticipationInfo,
+  isParticipatingState2027,
+  PARTICIPATING_STATES_2027,
+  PARTICIPATING_STATES_2027_AS_OF,
+  stateFromZip,
+  type StateParticipationInfo,
+} from "./participating-states";

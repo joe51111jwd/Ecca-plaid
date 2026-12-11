@@ -24,6 +24,12 @@ export { describeReadings, describeThresholdSource, thresholdReadingLabel, thres
 export { createTableRegistry, getActiveTable, getTable, listTables, type AmiTableRegistry, type CreateTableRegistryInput } from "./registry";
 export { familySizeMultiplierBps } from "./compute";
 export { countiesInArea, getArea, getCounty, getThreshold, listCounties, thresholdRow } from "./threshold";
+export {
+  getNationalDatasetStats,
+  lookupNationalCountyLimit,
+  lookupNationalStateLimitRange,
+  type NationalLimitResult,
+} from "./national";
 export type {
   AmiArea,
   AmiCounty,

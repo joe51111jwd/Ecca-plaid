@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
-import { Card, CardHeader, Checkbox, Field, Input, KeyValue, KeyValueList, LegalNote, PageHeader, Select, Switch, Textarea } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Checkbox, Field, Input, KeyValue, KeyValueList, LegalNote, Money, PageHeader, Select, Switch, Textarea } from "@/components/ui";
 import { RequestPolicyCard } from "@/features/requests/components/RequestPolicyCard";
 import { roleAtLeast } from "@/server/auth";
+import { syncStripeConnectStatus } from "@/server/payments";
+import { getAutoApprovalPolicy } from "@/server/routing";
+import { listSgoConnectors } from "@/server/sgo-connectors";
 import { getSgoPolicy, getSgoRequestPolicy, SGO_POLICY_LIMITS, STATUTORY_MAX_INCOME_CAP_PCT, US_STATES } from "@/server/sgos";
 import { getSgoNotificationSettings } from "@/server/verifications";
 import { SgoActionForm } from "@/features/sgo/components/SgoActionForm";
@@ -10,6 +13,7 @@ import { MANAGE_ROLE } from "@/features/sgo/policy";
 import { requireSgoPage } from "@/features/sgo/server/context";
 import { setDashboardOnlyAction, setPortalRegisteredAction, updateNotificationsAction, updatePolicyAction, updateProfileAction } from "../_actions";
 import { requestPolicyAction } from "../requests/_actions";
+import { createSgoConnectorAction, saveAutoApprovalPolicyAction, startSgoConnectAction, toggleSgoConnectorAction } from "./_actions";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -17,11 +21,18 @@ export default async function SettingsPage() {
   const ctx = await requireSgoPage(SGO_PATHS.settings);
   const canManage = roleAtLeast(ctx.role, MANAGE_ROLE);
   const p = ctx.profile;
-  const [policy, notifications, requestPolicy] = await Promise.all([getSgoPolicy(ctx.org.id), getSgoNotificationSettings(ctx.org.id), getSgoRequestPolicy(ctx.org.id)]);
+  const [policy, notifications, requestPolicy, autoPolicy, connectors, connectStatus] = await Promise.all([
+    getSgoPolicy(ctx.org.id),
+    getSgoNotificationSettings(ctx.org.id),
+    getSgoRequestPolicy(ctx.org.id),
+    getAutoApprovalPolicy(ctx.org.id, ctx.mode),
+    listSgoConnectors(ctx.org.id, ctx.mode),
+    syncStripeConnectStatus({ orgId: ctx.org.id, orgKind: "sgo" }),
+  ]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHeader title="Settings" description={canManage ? "Your organization's profile, verification policy, purchase requests and notifications." : "Only admins and owners can change these settings."} />
+      <PageHeader title="Settings" description={canManage ? "Your organization's profile, verification policy, instant approval rules, SGO bridges and notifications." : "Only admins and owners can change these settings."} />
 
       <Card>
         <CardHeader title="Profile" level={2} description="Shown to donors on your giving page and printed on acknowledgments." />
@@ -69,6 +80,140 @@ export default async function SettingsPage() {
             <KeyValue label="State">{p.state}</KeyValue>
           </KeyValueList>
         )}
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Instant standing auto-approval policy"
+          level={2}
+          description="Opt-in standing scholarship approval rules authorized by your board/admins. When enabled, verified eligible families matching your budget pool and caps receive an instant award at checkout."
+        />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Badge tone={autoPolicy.enabled ? "success" : "neutral"} size="sm">
+            {autoPolicy.enabled ? `Active (v${autoPolicy.policyVersion})` : "Disabled (manual review)"}
+          </Badge>
+          {autoPolicy.budgetCapCents > 0 ? (
+            <span className="text-xs text-fg-muted">
+              Reserved <Money cents={autoPolicy.budgetReservedCents} /> of <Money cents={autoPolicy.budgetCapCents} /> (<Money cents={autoPolicy.budgetRemainingCents} /> remaining)
+            </span>
+          ) : null}
+        </div>
+        {canManage ? (
+          <form action={saveAutoApprovalPolicyAction} className="mt-4 space-y-4">
+            <Checkbox name="enabled" label="Enable instant standing auto-approval for eligible families within budget caps" defaultChecked={autoPolicy.enabled} />
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Standing pool cap (USD)">
+                <Input name="budgetCapDollars" type="number" min="0" step="1" defaultValue={String(Math.round(autoPolicy.budgetCapCents / 100))} />
+              </Field>
+              <Field label="Max single award (USD)">
+                <Input name="maxAwardDollars" type="number" min="0" step="1" defaultValue={String(Math.round(autoPolicy.maxAwardCents / 100))} />
+              </Field>
+              <Field label="Max per student / yr (USD)">
+                <Input name="maxPerStudentDollars" type="number" min="0" step="1" defaultValue={String(Math.round(autoPolicy.maxPerStudentYearCents / 100))} />
+              </Field>
+            </div>
+            <Field label="Board / authorization note" optional>
+              <Input name="authorizationNote" defaultValue={autoPolicy.authorizationNote ?? ""} placeholder="Board standing approval resolution 2026-12" maxLength={500} />
+            </Field>
+            <Checkbox name="autoIssueDisbursement" label="Automatically trigger disbursement when a card/payout provider is configured" defaultChecked={autoPolicy.autoIssueDisbursement} />
+            <Button type="submit" variant="primary" size="sm">
+              Save standing policy
+            </Button>
+          </form>
+        ) : (
+          <KeyValueList dense className="mt-4">
+            <KeyValue label="Status">{autoPolicy.enabled ? "Enabled" : "Disabled"}</KeyValue>
+            <KeyValue label="Budget remaining">
+              <Money cents={autoPolicy.budgetRemainingCents} />
+            </KeyValue>
+          </KeyValueList>
+        )}
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="External SGO platform connectors (SFT, ClassWallet, Webhook)"
+          level={2}
+          description="Connect an external SGO platform so verified eligibility packets are pushed automatically for real-time or async award decisions."
+        />
+        {connectors.length > 0 ? (
+          <ul className="mt-4 divide-y divide-line">
+            {connectors.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-fg">{c.name}</span>
+                    <Badge tone={c.status === "active" ? "success" : "neutral"} size="sm">
+                      {c.kind} · {c.status}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-fg-muted">Callback: {c.callbackUrl}</p>
+                </div>
+                {canManage ? (
+                  <form action={toggleSgoConnectorAction}>
+                    <input type="hidden" name="connectorId" value={c.id} />
+                    <input type="hidden" name="nextStatus" value={c.status === "active" ? "disabled" : "active"} />
+                    <Button type="submit" variant="secondary" size="sm">
+                      {c.status === "active" ? "Disable" : "Enable"}
+                    </Button>
+                  </form>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 text-sm text-fg-muted">No external SGO bridges configured in {ctx.mode} mode.</p>
+        )}
+        {canManage ? (
+          <form action={createSgoConnectorAction} className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
+            <Field label="Connector type">
+              <Select name="kind" defaultValue={ctx.mode === "test" ? "sandbox_instant" : "sft_bridge"}>
+                {ctx.mode === "test" ? <option value="sandbox_instant">Sandbox Instant SGO Bridge</option> : null}
+                <option value="sft_bridge">Students First Technologies (SFT)</option>
+                <option value="classwallet_bridge">ClassWallet Bridge</option>
+                <option value="webhook_bridge">Custom Signed Webhook Bridge</option>
+              </Select>
+            </Field>
+            <Field label="Display name">
+              <Input name="name" required placeholder="Students First Technologies" maxLength={120} />
+            </Field>
+            <Field label="Endpoint URL" optional hint="Not needed for Sandbox Instant.">
+              <Input name="endpointUrl" type="url" placeholder="https://api.sft.example.org" />
+            </Field>
+            <Field label="API key" optional>
+              <Input name="apiKey" type="password" placeholder="Stored encrypted at rest" />
+            </Field>
+            <div className="sm:col-span-2">
+              <Button type="submit" variant="secondary" size="sm">
+                Add external SGO connector
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </Card>
+
+      <Card>
+        <CardHeader title="Stripe Connect settlement account" level={2} description="Connect your SGO bank account so donor contributions settle directly into your segregated §25F account." />
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1 text-sm">
+            <div className="flex items-center gap-2">
+              <Badge tone={connectStatus.connected ? "success" : "caution"} size="sm">
+                {connectStatus.connected ? "Connected" : "Not connected"}
+              </Badge>
+              {connectStatus.accountId ? <span className="font-mono text-xs text-fg-muted">{connectStatus.accountId}</span> : null}
+            </div>
+            <p className="text-xs text-fg-muted">
+              {connectStatus.simulated ? "Sandbox Connect mode (no real money moves)." : "Live Stripe Connect Express account."}
+            </p>
+          </div>
+          {canManage ? (
+            <form action={startSgoConnectAction}>
+              <Button type="submit" variant="secondary" size="sm">
+                {connectStatus.connected ? "Refresh Connect status" : "Connect Stripe account"}
+              </Button>
+            </form>
+          ) : null}
+        </div>
       </Card>
 
       <Card>

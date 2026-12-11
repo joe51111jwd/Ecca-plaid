@@ -30,6 +30,7 @@ import { SYSTEM_ACTOR, audit } from "@/server/audit";
 import { emitEvent } from "@/server/events";
 import { getHouseholdSnapshot } from "@/server/households";
 import { enqueue } from "@/server/jobs";
+import { publishRealtime, realtimeChannel } from "@/server/realtime";
 import { getSgoProfile } from "@/server/sgos";
 import { purgeObject, putObject } from "@/server/storage";
 import { activeCertificationRows } from "./certifications";
@@ -308,5 +309,18 @@ export async function generateEvidenceJob(verificationId: string): Promise<void>
   if (!kept) {
     await purgeObject(jsonObject.id, "evidence_superseded");
     await purgeObject(pdfObject.id, "evidence_superseded");
+  } else {
+    publishRealtime(realtimeChannel.verification(v.id), "evidence.generated", {
+      verificationId: v.id,
+      status: v.status,
+      recordSha256: signed.signature.record_sha256,
+    });
+    if (v.handoffId) {
+      publishRealtime(realtimeChannel.handoff(v.handoffId), "handoff.evidence_ready", {
+        handoffId: v.handoffId,
+        verificationId: v.id,
+        recordSha256: signed.signature.record_sha256,
+      });
+    }
   }
 }

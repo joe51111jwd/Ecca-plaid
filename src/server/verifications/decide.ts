@@ -32,6 +32,7 @@ import { emitEvent } from "@/server/events";
 import { getHouseholdSnapshot, type HouseholdSnapshot } from "@/server/households";
 import { enqueue } from "@/server/jobs";
 import { getRailSummaryForDecision, type RailDecisionSummary } from "@/server/rails";
+import { publishRealtime, realtimeChannel } from "@/server/realtime";
 import { getSgoPolicy } from "@/server/sgos";
 import { activeCertificationRows } from "./certifications";
 import { familyDecisionEmailFrame } from "./copy";
@@ -268,6 +269,7 @@ export async function decideVerificationJob(verificationId: string, opts: { wait
   const db = await getDb();
   const wait = opts.wait ?? 0;
   const trigger = opts.trigger ?? "family";
+  let published: { id: string; status: VerificationStatus; stage: VerificationStage; handoffId: string | null } | null = null;
   await db.transaction(async (tx) => {
     const v = await loadVerificationRow(tx, verificationId, { forUpdate: true });
     if (!v || v.status !== "pending" || !DECIDABLE_STAGES.has(v.stage) || !v.householdId) return;
@@ -352,7 +354,15 @@ export async function decideVerificationJob(verificationId: string, opts: { wait
     } else {
       await emailFamily(tx, updated, decision, "more_information");
     }
+    published = { id: updated.id, status: updated.status, stage: updated.stage, handoffId: updated.handoffId };
   });
+  if (published) {
+    const p: { id: string; status: VerificationStatus; stage: VerificationStage; handoffId: string | null } = published;
+    publishRealtime(realtimeChannel.verification(p.id), "verification.updated", { verificationId: p.id, status: p.status, stage: p.stage });
+    if (p.handoffId) {
+      publishRealtime(realtimeChannel.handoff(p.handoffId), "handoff.verification_progress", { handoffId: p.handoffId, verificationId: p.id, verificationStatus: p.status });
+    }
+  }
 }
 
 /**

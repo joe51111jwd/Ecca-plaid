@@ -16,6 +16,9 @@ import { newToken } from "@/lib/ids";
 import type { CardMerchantLock, Mode, VendorPayoutSpeed } from "@/db/schema";
 import { paymentPartnerAvailability } from "@/server/requests";
 import { SANDBOX_PAYOUT_SETTLE_MS } from "./policy";
+import { apPayoutProviderFromEnv } from "./providers/ap-payout";
+import { stripeConnectDisbursementProviderFromEnv } from "./providers/stripe-connect";
+import { stripeIssuingProviderFromEnv } from "./providers/stripe-issuing";
 
 export type ProviderPaymentStatus = "issued" | "processing" | "settled" | "failed" | "canceled" | "returned";
 
@@ -49,6 +52,8 @@ export interface VendorPayoutInput {
   payoutCents: number;
   speed: VendorPayoutSpeed;
   payee: { legalName: string };
+  /** Connected payout account id (e.g. Stripe Connect acct_...), when the vendor is connected. */
+  destinationAccountId?: string | null;
 }
 
 export interface CreatedPayout {
@@ -60,8 +65,10 @@ export interface CreatedPayout {
   accountLabel: string;
 }
 
+export type ActiveDisbursementProviderName = "sandbox" | "stripe_issuing" | "stripe_connect" | "ap_payout";
+
 export interface DisbursementProvider {
-  readonly name: "sandbox";
+  readonly name: ActiveDisbursementProviderName;
   /** True when nothing real happens. Every screen and export labels such payments. */
   readonly simulated: boolean;
   issueCard(input: IssueCardInput): Promise<IssuedCard>;
@@ -168,18 +175,26 @@ export function setDisbursementProviderForTests(p: DisbursementProvider | null):
 }
 
 /**
- * The provider for a card or payout in `mode`, or an AppError "not_available" saying a contracted partner is needed
- * (live mode, production, or DISBURSEMENTS_PROVIDER "disabled"). Check this before creating anything.
+ * The provider for a card or payout in `mode`, or an AppError "not_available" when unconfigured or mode-mismatched.
  */
 export function requireDisbursementProvider(mode: Mode): DisbursementProvider {
   const availability = paymentPartnerAvailability(mode);
   if (!availability.available) throw new AppError("not_available", availability.message, { reason: availability.reason });
-  if (env().DISBURSEMENTS_PROVIDER !== "sandbox") throw new AppError("not_available", "No card or payout provider is configured.", { reason: "provider_disabled" });
-  return override ?? sandboxProvider;
+  if (override) return override;
+  const configured = env().DISBURSEMENTS_PROVIDER;
+  if (configured === "sandbox") return sandboxProvider;
+  if (configured === "stripe_issuing") return stripeIssuingProviderFromEnv();
+  if (configured === "stripe_connect") return stripeConnectDisbursementProviderFromEnv();
+  if (configured === "ap_payout") return apPayoutProviderFromEnv();
+  throw new AppError("not_available", "No card or payout provider is configured.", { reason: "provider_disabled" });
 }
 
 /** The provider that created an existing payment (for status, reveal and cancel), regardless of today's availability. */
 export function providerFor(name: string): DisbursementProvider {
-  if (name !== "sandbox") throw new AppError("internal", `No provider "${name}"`);
-  return override ?? sandboxProvider;
+  if (override && override.name === name) return override;
+  if (name === "sandbox") return override ?? sandboxProvider;
+  if (name === "stripe_issuing") return stripeIssuingProviderFromEnv();
+  if (name === "stripe_connect") return stripeConnectDisbursementProviderFromEnv();
+  if (name === "ap_payout") return apPayoutProviderFromEnv();
+  throw new AppError("internal", `No provider "${name}"`);
 }

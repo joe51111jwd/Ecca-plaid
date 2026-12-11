@@ -86,7 +86,7 @@ export async function sendVendorPayLink(sgoOrgId: string, requestId: string, inp
     const r = await loadSgoRequest(tx, sgoOrgId, actor.mode, requestId, { forUpdate: true });
     if (r.status !== "approved" || r.approvedAmountCents === null || !r.route) throw conflict("Only an approved request can be paid.", { reason: "not_approved", status: r.status });
     if (r.route !== "school_direct" && r.route !== "vendor_direct") throw conflict("A payment link pays the school or vendor directly; this request was approved for another route.", { reason: "route_mismatch" });
-    requireDisbursementProvider(r.mode);
+    const activeProvider = requireDisbursementProvider(r.mode);
     const vendor = await payableVendor(tx, sgoOrgId, r);
     const amount = data.amountCents ?? r.approvedAmountCents;
     if (amount > r.approvedAmountCents) throw invalid("The payment cannot be more than the approved amount.", { fields: { amountCents: "More than approved." } });
@@ -122,7 +122,7 @@ export async function sendVendorPayLink(sgoOrgId: string, requestId: string, inp
           method: "vendor_payout",
           status: "awaiting_vendor",
           amountCents: amount,
-          provider: "sandbox",
+          provider: activeProvider.name,
           expiresAt,
           feeStructure: terms.feeStructure,
           sgoFeeBps: terms.sgoFeeBps,

@@ -3,7 +3,7 @@
   "info": {
     "title": "Passport API",
     "version": "v1",
-    "description": "The Passport API: create and read income verifications, receive decisions by webhook, download evidence, and send families from a booking checkout to a partner SGO.\n\nAuthenticate with a secret key: `Authorization: Bearer ecca_test_…` (test mode) or `ecca_live_…` (live mode). A key only ever sees its own organization's data in its own mode.\nRate limit: 600 requests per minute per key (RateLimit-* headers). POST requests accept an Idempotency-Key, remembered for 24 hours.\nWebhooks are signed per Standard Webhooks (webhook-id, webhook-timestamp, webhook-signature) and retried up to 7 attempts. Event types: verification.started, verification.submitted, verification.needs_review, verification.decided, verification.expired, verification.canceled, donation.succeeded, donation.refunded, acknowledgment.issued, award.offered, handoff.started, handoff.held, handoff.eligible, handoff.awarded, handoff.declined, handoff.expired, handoff.completed, request.submitted, request.approved, request.declined, request.paid, request.receipt_submitted, request.closed.\n\nNot legal or tax advice. Section 25F eligibility rules are proposed regulations, not final; income limits are provisional until the IRS publishes its table."
+    "description": "The Passport API: create and read income verifications, receive decisions by webhook, download evidence, and send families from a booking checkout to a partner SGO.\n\nAuthenticate with a secret key: `Authorization: Bearer ecca_test_…` (test mode) or `ecca_live_…` (live mode). A key only ever sees its own organization's data in its own mode.\nRate limit: 600 requests per minute per key (RateLimit-* headers). POST requests accept an Idempotency-Key, remembered for 24 hours.\nWebhooks are signed per Standard Webhooks (webhook-id, webhook-timestamp, webhook-signature) and retried up to 7 attempts. Event types: verification.started, verification.submitted, verification.needs_review, verification.decided, verification.expired, verification.canceled, donation.succeeded, donation.refunded, acknowledgment.issued, award.offered, award.auto_offered, sgo_connector.decided, handoff.started, handoff.held, handoff.eligible, handoff.awarded, handoff.declined, handoff.expired, handoff.completed, request.submitted, request.approved, request.declined, request.paid, request.receipt_submitted, request.closed.\n\nNot legal or tax advice. Section 25F eligibility rules are proposed regulations, not final; income limits are provisional until the IRS publishes its table."
   },
   "servers": [
     {
@@ -2845,6 +2845,8 @@
                 "donation.refunded",
                 "acknowledgment.issued",
                 "award.offered",
+                "award.auto_offered",
+                "sgo_connector.decided",
                 "handoff.started",
                 "handoff.held",
                 "handoff.eligible",
@@ -4485,6 +4487,8 @@
                     "donation.refunded",
                     "acknowledgment.issued",
                     "award.offered",
+                    "award.auto_offered",
+                    "sgo_connector.decided",
                     "handoff.started",
                     "handoff.held",
                     "handoff.eligible",
@@ -4985,6 +4989,8 @@
               "donation.refunded",
               "acknowledgment.issued",
               "award.offered",
+              "award.auto_offered",
+              "sgo_connector.decided",
               "handoff.started",
               "handoff.held",
               "handoff.eligible",
@@ -6197,6 +6203,8 @@
                     "donation.refunded",
                     "acknowledgment.issued",
                     "award.offered",
+                    "award.auto_offered",
+                    "sgo_connector.decided",
                     "handoff.started",
                     "handoff.held",
                     "handoff.eligible",

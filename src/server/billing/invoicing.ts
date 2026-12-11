@@ -44,25 +44,73 @@ function dayBefore(date: string): string {
   return prev.toISOString().slice(0, 10);
 }
 
+const BUSINESS_BILLABLE_FEE_KINDS = ["business_success_fee", "business_platform_fee"] as const;
+
 /**
- * Bills every success fee accrued before the current calendar month (US Central), one invoice per business and
- * mode, one line per completed booking, then sends the invoices. Safe to run daily (it is scheduled daily and
- * acts once per month's fees): accrued rows become invoiced in the transaction that creates their invoice, and a
- * draft that could not be sent (for example, no billing email yet) is sent by a later run.
- *
- * Failures for one business never block the others; they are returned and logged.
+ * Accrues the recurring monthly platform fee (e.g. $500/mo for EdTech checkout partners) for every active business
+ * whose `monthlyPlatformFeeCents > 0`, idempotently once per billing month (`periodMonth` = `YYYY-MM`).
+ * Billed strictly to the business — never to families and never netted from scholarship funds.
+ */
+export async function accrueMonthlyPlatformFees(periodMonth: string, mode: Mode = "test"): Promise<number> {
+  const db = await getDb();
+  const businesses = await db
+    .select({
+      orgId: schema.businessProfiles.orgId,
+      displayName: schema.businessProfiles.displayName,
+      monthlyPlatformFeeCents: schema.businessProfiles.monthlyPlatformFeeCents,
+    })
+    .from(schema.businessProfiles)
+    .innerJoin(schema.organizations, eq(schema.organizations.id, schema.businessProfiles.orgId))
+    .where(eq(schema.organizations.status, "active"));
+
+  const fl = schema.feeLedger;
+  let created = 0;
+  for (const b of businesses) {
+    if (!b.monthlyPlatformFeeCents || b.monthlyPlatformFeeCents <= 0) continue;
+    const desc = `Passport monthly platform subscription (${periodMonth})`;
+    const [existing] = await db
+      .select({ id: fl.id })
+      .from(fl)
+      .where(and(eq(fl.payerOrgId, b.orgId), eq(fl.kind, "business_platform_fee"), eq(fl.mode, mode), eq(fl.description, desc)))
+      .limit(1);
+    if (existing) continue;
+    const { newId } = await import("@/lib/ids");
+    const periodDate = new Date(`${periodMonth}-28T12:00:00.000Z`);
+    await db.insert(fl).values({
+      id: newId("fee"),
+      payerOrgId: b.orgId,
+      kind: "business_platform_fee",
+      mode,
+      amountCents: b.monthlyPlatformFeeCents,
+      status: "accrued",
+      description: desc,
+      createdAt: periodDate,
+    });
+    created++;
+  }
+  return created;
+}
+
+/**
+ * Bills every success fee and monthly platform fee accrued before the current calendar month (US Central), one
+ * invoice per business and mode, then sends the invoices. Safe to run daily: accrued rows become invoiced in the
+ * transaction that creates their invoice, and a draft that could not be sent is sent by a later run.
  */
 export async function generateMonthlyInvoices(): Promise<InvoiceRunResult> {
   const db = await getDb();
   const currentMonth = monthStart(centralDateString(now()));
   const periodEnd = dayBefore(currentMonth);
+  const previousMonth = periodEnd.slice(0, 7);
+  await accrueMonthlyPlatformFees(previousMonth, "test");
+  await accrueMonthlyPlatformFees(previousMonth, "live");
+
   const result: InvoiceRunResult = { periodEnd, created: [], sent: [], failures: [] };
   const fl = schema.feeLedger;
 
   const accrued = await db
     .select({ id: fl.id, payerOrgId: fl.payerOrgId, mode: fl.mode, createdAt: fl.createdAt })
     .from(fl)
-    .where(and(eq(fl.kind, "business_success_fee"), eq(fl.status, "accrued"), isNotNull(fl.payerOrgId)))
+    .where(and(inArray(fl.kind, [...BUSINESS_BILLABLE_FEE_KINDS]), eq(fl.status, "accrued"), isNotNull(fl.payerOrgId)))
     .orderBy(asc(fl.createdAt), asc(fl.id));
 
   const groups = new Map<string, { businessOrgId: string; mode: Mode; ids: string[] }>();
@@ -91,7 +139,7 @@ export async function generateMonthlyInvoices(): Promise<InvoiceRunResult> {
     .selectDistinct({ id: schema.businessInvoices.id, businessOrgId: schema.businessInvoices.businessOrgId, mode: schema.businessInvoices.mode })
     .from(schema.businessInvoices)
     .innerJoin(fl, eq(fl.invoiceId, schema.businessInvoices.id))
-    .where(and(eq(schema.businessInvoices.status, "draft"), eq(fl.kind, "business_success_fee"), eq(fl.status, "invoiced")));
+    .where(and(eq(schema.businessInvoices.status, "draft"), inArray(fl.kind, [...BUSINESS_BILLABLE_FEE_KINDS]), eq(fl.status, "invoiced")));
   for (const draft of drafts) {
     try {
       await sendInvoice(draft.id, { businessOrgId: draft.businessOrgId });
@@ -114,12 +162,18 @@ async function invoiceFees(businessOrgId: string, mode: Mode, ids: string[], cur
       .orderBy(asc(fl.createdAt), asc(fl.id))
       .for("update");
     const billable = rows.filter(
-      (r) => r.status === "accrued" && r.kind === "business_success_fee" && r.payerOrgId === businessOrgId && r.mode === mode && r.amountCents > 0 && centralDateString(r.createdAt) < currentMonth,
+      (r) =>
+        r.status === "accrued" &&
+        (r.kind === "business_success_fee" || r.kind === "business_platform_fee") &&
+        r.payerOrgId === businessOrgId &&
+        r.mode === mode &&
+        r.amountCents > 0 &&
+        centralDateString(r.createdAt) < currentMonth,
     );
     if (billable.length === 0) return null;
 
     const [payer] = await tx.select({ type: schema.organizations.type }).from(schema.organizations).where(eq(schema.organizations.id, businessOrgId)).limit(1);
-    if (!payer || payer.type !== "business") throw new AppError("internal", "Success fees can only be invoiced to an organization of type business.");
+    if (!payer || payer.type !== "business") throw new AppError("internal", "Business fees can only be invoiced to an organization of type business.");
 
     const invoice = await createBusinessInvoice(
       {

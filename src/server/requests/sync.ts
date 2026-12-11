@@ -63,9 +63,19 @@ export async function syncRequestWithVerification(tx: DbOrTx, requestId: string)
 /** Handler body for "request.verification_updated" { requestId, verificationId }: the verification must be the request's. */
 export async function applyVerificationToRequest(payload: { requestId: string; verificationId: string }): Promise<RequestRow | null> {
   const db = await getDb();
-  return db.transaction(async (tx) => {
+  const updated = await db.transaction(async (tx) => {
     const request = await loadRequestRow(tx, payload.requestId);
     if (!request || request.verificationId !== payload.verificationId) return null;
     return syncRequestWithVerification(tx, request.id);
   });
+  if (updated && updated.status === "in_review") {
+    try {
+      const { tryAutoApproveRequest } = await import("@/server/routing");
+      const auto = await tryAutoApproveRequest(updated.id);
+      if (auto.approved && auto.request) return auto.request;
+    } catch {
+      // Never block the manual SGO review queue if auto-approval declines to run.
+    }
+  }
+  return updated;
 }

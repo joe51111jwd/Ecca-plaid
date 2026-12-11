@@ -55,6 +55,7 @@ export {
   sandboxPayoutSettlesAt,
   sandboxProvider,
   setDisbursementProviderForTests,
+  type ActiveDisbursementProviderName,
   type CardSecret,
   type CreatedPayout,
   type DisbursementProvider,
@@ -63,6 +64,9 @@ export {
   type ProviderPaymentStatus,
   type VendorPayoutInput,
 } from "./provider";
+export { createStripeIssuingProvider, stripeIssuingProviderFromEnv, type StripeIssuingConfig } from "./providers/stripe-issuing";
+export { createStripeConnectDisbursementProvider, stripeConnectDisbursementProviderFromEnv, type StripeConnectDisbursementConfig } from "./providers/stripe-connect";
+export { apPayoutProviderFromEnv, createApPayoutProvider, verifyApPayoutWebhook, type ApPayoutConfig, type ApPayoutWebhookEvent } from "./providers/ap-payout";
 export { ACTIVE_DISBURSEMENT_STATUSES, instantPayoutFee, toDisbursementView, type DisbursementRow, type DisbursementView, type FeeTerms, type VendorAcceptanceRow, type VendorPayLinkRow } from "./internal";
 export { disputeText, vendorDisputeEmailCopy, vendorPayLinkEmailCopy } from "./copy";
 export * from "./policy";

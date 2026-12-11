@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema, type DbOrTx } from "@/db/client";
-import type { HandoffSgoChoice, Mode } from "@/db/schema";
+import { REQUEST_CATEGORIES, type HandoffSgoChoice, type Mode, type RequestCategory } from "@/db/schema";
 import { addMs, MS, now } from "@/lib/clock";
 import { encryptField, hashToken } from "@/lib/crypto";
 import { appUrl } from "@/lib/env";
@@ -13,7 +13,7 @@ import { assertActivePartnership, getActivePartnerSgos, getBusinessProfile, isAl
 import { enforceRateLimit } from "@/server/ratelimit";
 import { createVerification, METADATA_LIMITS } from "@/server/verifications";
 import { auditContextOf, authorizeOperator, emitHandoffEvent, lockHandoff, type HandoffActor } from "./internal";
-import { BOOKING_LIMITS, EMBED_RATE_LIMITS, FAMILY_LINK_PURPOSE, HANDOFF_EMBED_PATH, HANDOFF_PAGE_PATH, HANDOFF_TOKEN_BYTES, HANDOFF_TOKEN_PATTERN } from "./policy";
+import { BOOKING_LIMITS, EMBED_RATE_LIMITS, FAMILY_LINK_PURPOSE, HANDOFF_CHECKOUT_EMBED_PATH, HANDOFF_EMBED_PATH, HANDOFF_PAGE_PATH, HANDOFF_TOKEN_BYTES, HANDOFF_TOKEN_PATTERN } from "./policy";
 import type { HandoffRow } from "./serialize";
 import { isFinal } from "./state";
 
@@ -46,6 +46,8 @@ export interface CreateHandoffInput {
   bookingRef: string;
   bookingDescription?: string | null;
   bookingAmountCents?: number | null;
+  /** Optional §530 expense category declared for this booking (e.g. academic_tutoring, computer_technology). */
+  expenseCategory?: RequestCategory | null;
   familyEmail?: string | null;
   studentFirstName?: string | null;
   studentLastName?: string | null;
@@ -56,6 +58,8 @@ export interface CreateHandoffInput {
   metadata?: Record<string, string> | null;
   /** A partner SGO the business wants this family handed to. Must be an active partner. */
   sgoOrgId?: string | null;
+  /** When true and multiple partner SGOs exist with no explicit sgoOrgId, automatically pick the highest-ranked instant-capable partner SGO. */
+  smartRoute?: boolean;
   locale?: "en" | "es";
   /** Server-to-server only: a retried create with the same key is refused with the existing handoff's id. */
   idempotencyKey?: string | null;
@@ -69,6 +73,8 @@ export interface CreateHandoffResult {
   url: string;
   /** The same page for an iframe: `${APP_URL}/embed/handoff/<token>`. */
   embedUrl: string;
+  /** Instant 3-step in-modal checkout URL for `<passport-button>`: `${APP_URL}/embed/checkout/<token>`. */
+  checkoutEmbedUrl: string;
 }
 
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -202,6 +208,11 @@ const inputSchema = z.object({
   channel: z.enum(["embed", "redirect"], {
     error: "channel must be embed or redirect.",
   }),
+  expenseCategory: z
+    .enum(REQUEST_CATEGORIES as [RequestCategory, ...RequestCategory[]])
+    .nullish()
+    .transform((v) => v ?? null),
+  smartRoute: z.boolean().optional(),
   metadata: metadataSchema,
   sgoOrgId: optionalId,
   locale: z.enum(["en", "es"]).optional(),
@@ -270,10 +281,11 @@ async function resolveSource(source: HandoffSource): Promise<ResolvedSource> {
   };
 }
 
-function handoffUrls(token: string): { url: string; embedUrl: string } {
+function handoffUrls(token: string): { url: string; embedUrl: string; checkoutEmbedUrl: string } {
   return {
     url: appUrl(`${HANDOFF_PAGE_PATH}/${token}`),
     embedUrl: appUrl(`${HANDOFF_EMBED_PATH}/${token}`),
+    checkoutEmbedUrl: appUrl(`${HANDOFF_CHECKOUT_EMBED_PATH}/${token}`),
   };
 }
 
@@ -361,6 +373,22 @@ export async function createHandoff(input: CreateHandoffInput, source: HandoffSo
       if (partners.length === 1) {
         sgoOrgId = partners[0].sgoOrgId;
         choice = "single_partner";
+      } else if (data.smartRoute) {
+        const { selectBestSgo } = await import("@/server/routing");
+        const routed = await selectBestSgo(
+          {
+            businessOrgId: business.org.id,
+            category: data.expenseCategory ?? undefined,
+            vendorType: business.profile.vendorType,
+            amountCents: data.bookingAmountCents ?? undefined,
+            mode,
+          },
+          tx,
+        );
+        if (routed.selected) {
+          sgoOrgId = routed.selected.sgoOrgId;
+          choice = "smart_router";
+        }
       }
     }
 
@@ -378,6 +406,7 @@ export async function createHandoff(input: CreateHandoffInput, source: HandoffSo
         bookingRef: data.bookingRef as string,
         bookingDescription: data.bookingDescription,
         bookingAmountCents: data.bookingAmountCents,
+        expenseCategory: data.expenseCategory,
         bookingAmountConfirmed: resolved.createdVia === "api" && data.bookingAmountCents !== null,
         familyEmail: data.familyEmail,
         studentFirstName: data.studentFirstName,

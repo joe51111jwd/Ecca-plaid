@@ -60,6 +60,7 @@ export { AGE_BAND_DOB_PURPOSE, assembleDecisionInput, decideVerificationJob, EVI
 export { assembleEvidenceInput, generateEvidenceJob, HANDOFF_VERIFICATION_UPDATED_JOB } from "./evidence";
 export { notifyRequestsOfProgress, REQUEST_VERIFICATION_UPDATED_JOB } from "./request-sync";
 export { extractDocumentJob, type ExtractOptions } from "./extract";
+export { runInstantVerificationPipeline, type InstantPipelineResult } from "./instant";
 export {
   cancelVerification,
   getEvidenceObject,

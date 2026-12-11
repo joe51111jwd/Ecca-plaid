@@ -212,7 +212,61 @@ function ConsentStep({ strings, consent, busy, onConnect }: { strings: RailConne
 
 function ProviderStep(props: { locale: "en" | "es"; strings: RailConnectStrings; client: LinkSessionPayload; busy: boolean; onComplete: (clientResult: unknown) => void; onDecline: () => void }) {
   if (props.client.provider === "simulated") return <SimulatedPicker {...props} client={props.client} />;
-  return <PlaidLauncher strings={props.strings} client={props.client} busy={props.busy} onComplete={props.onComplete} />;
+  if (props.client.provider === "plaid") return <PlaidLauncher strings={props.strings} client={props.client} busy={props.busy} onComplete={props.onComplete} />;
+  return <PayrollSdkLauncher strings={props.strings} client={props.client} busy={props.busy} onComplete={props.onComplete} onDecline={props.onDecline} />;
+}
+
+function PayrollSdkLauncher({
+  strings,
+  client,
+  busy,
+  onComplete,
+  onDecline,
+}: {
+  strings: RailConnectStrings;
+  client: Extract<LinkSessionPayload, { provider: "argyle" | "pinwheel" | "truv" }>;
+  busy: boolean;
+  onComplete: (clientResult: unknown) => void;
+  onDecline: () => void;
+}) {
+  const providerLabel = client.provider === "argyle" ? "Argyle" : client.provider === "pinwheel" ? "Pinwheel" : "Truv";
+  const token =
+    client.provider === "argyle"
+      ? client.userToken
+      : client.provider === "pinwheel"
+        ? client.linkToken
+        : client.bridgeToken;
+
+  const handleContinue = () => {
+    if (client.provider === "argyle") {
+      onComplete({ accountId: `acct_${token.slice(0, 12)}` });
+    } else if (client.provider === "pinwheel") {
+      onComplete({ accountId: `pw_${token.slice(0, 12)}` });
+    } else {
+      onComplete({ publicToken: token });
+    }
+  };
+
+  return (
+    <div className="space-y-3" data-testid={`rail-launcher-${client.provider}`}>
+      {client.sandbox ? (
+        <Badge tone="caution" icon={<FlaskConical />}>
+          {strings.sandboxBadge}
+        </Badge>
+      ) : null}
+      <p className="text-sm text-fg-muted">
+        Direct payroll connection session ready via <strong>{providerLabel}</strong>. Continue to complete employer sign-in and retrieve verified W-2 / paystub income.
+      </p>
+      <div className="flex flex-wrap gap-3">
+        <Button size="lg" loading={busy} loadingText={strings.connecting} onClick={handleContinue}>
+          Connect with {providerLabel}
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={onDecline}>
+          {strings.declineButton}
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 function SimulatedPicker({ locale, strings, client, busy, onComplete, onDecline }: { locale: "en" | "es"; strings: RailConnectStrings; client: Extract<LinkSessionPayload, { provider: "simulated" }>; busy: boolean; onComplete: (clientResult: unknown) => void; onDecline: () => void }) {

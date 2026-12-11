@@ -13,6 +13,7 @@ import { assertHouseholdAccess, assertOrgMember, type HouseholdAccess, type User
 import { queueEmail, renderEmail } from "@/server/email";
 import { householdCan, type HouseholdPermission } from "@/server/households";
 import { enqueue } from "@/server/jobs";
+import { publishRealtime, realtimeChannel } from "@/server/realtime";
 import { familyEmailCopy, sgoQueueEmailCopy, type FamilyEmailKind } from "./copy";
 import { FAMILY_REQUEST_PATH, SGO_REQUEST_PATH } from "./policy";
 import { canTransition } from "./state";
@@ -132,6 +133,13 @@ export async function applyTransition(
     .returning();
   if (!updated) throw conflict("The request changed while this was being handled. Try again.", { reason: "concurrent_change" });
   await recordRequestEvent(tx, request.id, `status.${to}`, opts.actor, { from: request.status, ...opts.data });
+  queueMicrotask(() => {
+    publishRealtime(realtimeChannel.request(updated.id), "request.updated", {
+      requestId: updated.id,
+      status: updated.status,
+      autoApproved: updated.autoApproved,
+    });
+  });
   return updated;
 }
 

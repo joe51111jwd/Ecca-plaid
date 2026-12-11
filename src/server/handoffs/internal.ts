@@ -6,6 +6,7 @@ import { conflict, forbidden } from "@/lib/errors";
 import { audit, type AuditActor, type AuditRequestInfo } from "@/server/audit";
 import { isPlatformAdmin, roleAtLeast } from "@/server/auth";
 import { emitEvent, isEventType } from "@/server/events";
+import { publishRealtime, realtimeChannel } from "@/server/realtime";
 import { HANDOFF_OPERATOR_ROLE } from "./policy";
 import { toWebhookPayload, type HandoffRelated, type HandoffRow } from "./serialize";
 import { canTransition } from "./state";
@@ -112,7 +113,7 @@ export async function loadRelated(db: DbOrTx, row: HandoffRow): Promise<HandoffR
 
 /** Fields a transition may change along with the status. */
 export type TransitionPatch = Partial<
-  Pick<HandoffRow, "awardId" | "declineReason" | "canceledBy" | "completedAt" | "bookingAmountCents" | "bookingAmountConfirmed" | "holdExpiresAt">
+  Pick<HandoffRow, "awardId" | "declineReason" | "canceledBy" | "completedAt" | "bookingAmountCents" | "bookingAmountConfirmed" | "holdExpiresAt" | "instantApproved">
 >;
 
 export interface TransitionContext extends ActorContext {
@@ -148,6 +149,15 @@ export async function applyTransition(tx: DbOrTx, current: HandoffRow, to: Hando
     tx,
   );
   await emitHandoffEvent(tx, updated);
+  queueMicrotask(() => {
+    publishRealtime(realtimeChannel.handoff(updated.id), "handoff.updated", {
+      handoffId: updated.id,
+      status: updated.status,
+      holdExpiresAt: updated.holdExpiresAt?.toISOString() ?? null,
+      awardId: updated.awardId,
+      instantApproved: updated.instantApproved,
+    });
+  });
   return updated;
 }
 

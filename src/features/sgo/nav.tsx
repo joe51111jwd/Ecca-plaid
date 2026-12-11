@@ -19,6 +19,7 @@ export const SGO_PATHS = {
   requests: "/sgo/requests",
   requestPayments: "/sgo/requests/payments",
   vendors: "/sgo/vendors",
+  circles: "/sgo/circles",
 } as const;
 
 /**
@@ -46,6 +47,7 @@ export function sgoNav(counts: { reviewCount: number; partnerRequests: number; r
       title: "Giving",
       items: [
         { href: SGO_PATHS.donations, label: "Donations", icon: <HandCoins /> },
+        { href: SGO_PATHS.circles, label: "Giving circles", icon: <UsersRound /> },
         { href: SGO_PATHS.acknowledgments, label: "Acknowledgments", icon: <FileCheck /> },
         { href: SGO_PATHS.irsReport, label: "IRS report", icon: <Landmark /> },
       ],

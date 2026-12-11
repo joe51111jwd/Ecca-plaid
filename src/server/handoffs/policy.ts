@@ -15,6 +15,8 @@ export const HANDOFF_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 export const HANDOFF_PAGE_PATH = "/h";
 /** The same page, framed inside the business's booking checkout. */
 export const HANDOFF_EMBED_PATH = "/embed/handoff";
+/** Instant 3-step in-modal checkout widget for `<passport-button>`. */
+export const HANDOFF_CHECKOUT_EMBED_PATH = "/embed/checkout";
 
 /** Field-encryption purpose for the linked verification's family link token (see handoffs.familyLinkEnc). */
 export const FAMILY_LINK_PURPOSE = "handoff-family-link";

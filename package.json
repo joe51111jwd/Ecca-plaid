@@ -21,6 +21,7 @@
     "worker": "tsx scripts/worker.ts",
     "ami:ingest": "tsx scripts/ami-ingest.ts",
     "evidence:verify": "tsx scripts/verify-evidence.ts",
+    "connections:check": "tsx scripts/check-connections.ts",
     "demo:voiceover": "tsx scripts/voiceover.ts"
   },
   "dependencies": {

@@ -15,9 +15,9 @@ export type RailConnection = typeof schema.railConnections.$inferSelect;
 export type { RailStatus };
 
 /** Providers that can be connected. `irs_transcript` in the schema is not a rail: transcripts go through the document path. */
-export type RailProviderId = "simulated" | "plaid";
+export type RailProviderId = "simulated" | "plaid" | "argyle" | "pinwheel" | "truv";
 export type RailKind = "payroll" | "bank";
-export const RAIL_PROVIDER_IDS: readonly RailProviderId[] = ["simulated", "plaid"];
+export const RAIL_PROVIDER_IDS: readonly RailProviderId[] = ["simulated", "plaid", "argyle", "pinwheel", "truv"];
 export const RAIL_KINDS: readonly RailKind[] = ["payroll", "bank"];
 
 /* ---------------------------------------------------------------------------------- failures */
@@ -131,7 +131,7 @@ export const normalizedIncomeSourceSchema = z.strictObject({
 
 export const normalizedIncomeReportSchema = z.strictObject({
   version: z.literal(1),
-  provider: z.enum(["simulated", "plaid"]),
+  provider: z.enum(["simulated", "plaid", "argyle", "pinwheel", "truv"]),
   kind: z.enum(["payroll", "bank"]),
   sandbox: z.boolean(),
   retrievedAt: z.iso.datetime({ offset: true }),
@@ -178,7 +178,10 @@ export interface SimulatedPersonaOption {
 /** What the browser needs to open the provider's own screen. Never contains a secret. */
 export type LinkSessionPayload =
   | { provider: "simulated"; sandbox: true; personas: SimulatedPersonaOption[] }
-  | { provider: "plaid"; sandbox: boolean; linkToken: string; expiration: string | null };
+  | { provider: "plaid"; sandbox: boolean; linkToken: string; expiration: string | null }
+  | { provider: "argyle"; sandbox: boolean; userToken: string; linkKey: string; apiHost: string }
+  | { provider: "pinwheel"; sandbox: boolean; linkToken: string; expiration: string | null }
+  | { provider: "truv"; sandbox: boolean; bridgeToken: string };
 
 export interface CreateLinkSessionResult {
   client: LinkSessionPayload;
