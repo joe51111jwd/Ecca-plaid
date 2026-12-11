@@ -72,7 +72,7 @@ export function FamilyHandoff({ view, token, locale, parentOrigin = null, action
 
   return (
     <div className="space-y-6" data-handoff-status={view.status}>
-      <LiveStatus handoffId={view.id} status={view.status} holdExpiresAt={view.hold.expiresAt} poll={shouldPoll(view.status)} intervalMs={STATUS_POLL_INTERVAL_MS} parentOrigin={parentOrigin} />
+      <LiveStatus handoffId={view.id} status={view.status} holdExpiresAt={view.hold.expiresAt} poll={shouldPoll(view.status)} intervalMs={STATUS_POLL_INTERVAL_MS} token={token} parentOrigin={parentOrigin} />
 
       {brand ? <div aria-hidden="true" className="h-1.5 rounded-full" style={{ backgroundColor: brand }} /> : null}
 

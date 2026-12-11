@@ -1,4 +1,4 @@
-import { Building2, FileClock, Gauge, HandCoins, Landmark, ListChecks, Mail, ServerCog, ShieldOff, SlidersHorizontal, Store } from "lucide-react";
+import { Building2, FileClock, Gauge, HandCoins, Landmark, ListChecks, Mail, Plug, ServerCog, ShieldOff, SlidersHorizontal, Store } from "lucide-react";
 import type { DashboardNavSection } from "@/components/layout";
 
 export const ADMIN_HOME = "/admin";
@@ -29,6 +29,7 @@ export function adminNav(counts: AdminNavCounts = {}): DashboardNavSection[] {
     {
       title: "Operations",
       items: [
+        { href: "/admin/connections", label: "Connections", icon: <Plug /> },
         { href: "/admin/jobs", label: "Jobs", icon: <ServerCog />, ...(counts.deadJobs ? { count: counts.deadJobs } : {}) },
         { href: "/admin/audit", label: "Audit log", icon: <FileClock /> },
         { href: "/admin/email", label: "Email outbox", icon: <Mail /> },

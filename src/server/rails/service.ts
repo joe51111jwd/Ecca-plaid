@@ -31,11 +31,12 @@ import { enqueue } from "@/server/jobs";
 import { RAIL_DECLINED_COPY, RAIL_FAILURE_COPY, RAIL_REVOKED_COPY } from "./copy";
 import { isCountableSource, isReviewSource, reportToEvidence } from "./normalize";
 import { RAIL_POLICY } from "./policy";
-import { getRailProvider, RAIL_PROVIDER_INFO, railModeMismatch, railProviderForMode } from "./providers";
+import { getRailProvider, RAIL_PROVIDER_INFO, railModeMismatch, railProviderForMode, webhookPathForRail } from "./providers";
 import {
   isRailFailureReason,
   isRailProviderError,
   normalizedIncomeReportSchema,
+  RAIL_PROVIDER_IDS,
   type NormalizedIncomeReport,
   type RailConnection,
   type RailFailureReason,
@@ -51,7 +52,7 @@ export const RAIL_TOKEN_PURPOSE = "rail-token";
 export const RAIL_REPORT_PURPOSE = "rail-report";
 export const RAIL_SYNC_JOB = "rail.sync";
 export const RAIL_REVOKE_REMOTE_JOB = "rail.revoke_remote";
-/** Path of the provider webhook route (src/app/api/webhooks/plaid). */
+/** Default path of the Plaid provider webhook route (src/app/api/webhooks/plaid). */
 export const RAIL_WEBHOOK_PATH = "/api/webhooks/plaid";
 
 /** Statuses in which the connection may still bring data in. */
@@ -114,8 +115,10 @@ async function accessConnection(db: DbOrTx, user: User, connectionId: string): P
 }
 
 function providerIdOf(connection: RailConnection): RailProviderId {
-  if (connection.provider !== "simulated" && connection.provider !== "plaid") throw new AppError("internal", `Connection ${connection.id} has no rail provider`);
-  return connection.provider;
+  if (!(RAIL_PROVIDER_IDS as readonly string[]).includes(connection.provider)) {
+    throw new AppError("internal", `Connection ${connection.id} has no rail provider`);
+  }
+  return connection.provider as RailProviderId;
 }
 
 function kindOf(connection: RailConnection): RailKind {
@@ -366,7 +369,7 @@ export async function startConnection(input: StartConnectionInput, actor: RailAc
       incomeYear: started.incomeYear,
       kind: req.kind,
       locale: started.locale,
-      webhookUrl: appUrl(RAIL_WEBHOOK_PATH),
+      webhookUrl: appUrl(webhookPathForRail(started.provider.id)),
     });
     client = session.client;
     await db

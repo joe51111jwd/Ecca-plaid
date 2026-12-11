@@ -41,7 +41,7 @@ export async function issueCard(sgoOrgId: string, requestId: string, input: { am
     const r = await loadSgoRequest(tx, sgoOrgId, actor.mode, requestId, { forUpdate: true });
     if (r.status !== "approved" || r.approvedAmountCents === null) throw conflict("Only an approved request can be paid.", { reason: "not_approved", status: r.status });
     if (r.route !== "wallet_card") throw conflict("A single-use card pays a request approved for the wallet card.", { reason: "route_mismatch" });
-    requireDisbursementProvider(r.mode);
+    const activeProvider = requireDisbursementProvider(r.mode);
     const amount = amountInput ?? r.approvedAmountCents;
     if (amount > r.approvedAmountCents) throw invalid("The card limit cannot be more than the approved amount.", { fields: { amountCents: "More than approved." } });
     if (await activeDisbursement(tx, r.id)) throw conflict("A payment for this request is already in progress or made.", { reason: "payment_exists" });
@@ -62,7 +62,7 @@ export async function issueCard(sgoOrgId: string, requestId: string, input: { am
         method: "wallet_card",
         status: "pending",
         amountCents: amount,
-        provider: "sandbox",
+        provider: activeProvider.name,
         expiresAt: addMs(at, WALLET_CARD_VALID_DAYS * MS.day),
         cardMerchantLock: lock,
         feeStructure: terms.feeStructure,

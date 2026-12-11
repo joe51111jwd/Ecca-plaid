@@ -37,6 +37,8 @@ export const publicCreateBody = z.strictObject({
       }
       return n;
     }),
+  expense_category: z.string().max(64).nullish(),
+  smart_route: z.boolean().optional(),
   return_url: z.string().max(2048).nullish(),
   locale: z.enum(["en", "es"]).optional(),
   channel: z.enum(["embed", "redirect"]).optional(),
@@ -52,6 +54,7 @@ export interface PublicCreateResult {
   hold_expires_at: string | null;
   url: string;
   embed_url: string;
+  checkout_embed_url: string;
 }
 
 /**
@@ -107,6 +110,7 @@ function toResult(created: CreateHandoffResult): PublicCreateResult {
     hold_expires_at: created.handoff.holdExpiresAt ? created.handoff.holdExpiresAt.toISOString() : null,
     url: created.url,
     embed_url: created.embedUrl,
+    checkout_embed_url: created.checkoutEmbedUrl,
   };
 }
 
@@ -143,6 +147,8 @@ export async function handlePublicCreate(request: Request): Promise<PublicRespon
         bookingRef: body.booking_ref,
         bookingDescription: body.booking_description ?? null,
         bookingAmountCents: body.booking_amount_cents,
+        expenseCategory: (body.expense_category as import("@/db/schema").RequestCategory | null | undefined) ?? null,
+        smartRoute: body.smart_route ?? false,
         returnUrl: body.return_url ?? null,
         channel: body.channel ?? "redirect",
         locale: body.locale ?? "en",

@@ -35,16 +35,39 @@ const schema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().optional(),
 
   /**
-   * Who issues single-use cards and sends vendor payouts for purchase requests. Only a sandbox exists: card issuing and
-   * payouts need a contracted partner that brings a bank. "disabled" turns the simulation off; recorded payments
-   * (the SGO's own bank) always work.
+   * Who issues single-use cards and sends vendor payouts for purchase requests. Supports "sandbox" (dev/test),
+   * "stripe_issuing" (single-use merchant-locked cards), "stripe_connect" (connected vendor payouts), "ap_payout"
+   * (embedded AP payout partner), or "disabled" (recorded payments from the SGO's own bank always work).
    */
-  DISBURSEMENTS_PROVIDER: z.enum(["sandbox", "disabled"]).default("sandbox"),
+  DISBURSEMENTS_PROVIDER: z.enum(["sandbox", "stripe_issuing", "stripe_connect", "ap_payout", "disabled"]).default("sandbox"),
+  AP_PAYOUT_BASE_URL: z.string().optional(),
+  AP_PAYOUT_API_KEY: z.string().optional(),
+  AP_PAYOUT_WEBHOOK_SECRET: z.string().optional(),
+  AP_PAYOUT_PROVIDER_NAME: z.string().default("ap_payout"),
 
-  RAIL_PROVIDER: z.enum(["simulated", "plaid"]).default("simulated"),
+  RAIL_PROVIDER: z.enum(["simulated", "plaid", "argyle", "pinwheel", "truv", "auto"]).default("simulated"),
   PLAID_CLIENT_ID: z.string().optional(),
   PLAID_SECRET: z.string().optional(),
   PLAID_ENV: z.enum(["sandbox", "production"]).default("sandbox"),
+  ARGYLE_API_KEY: z.string().optional(),
+  ARGYLE_API_SECRET: z.string().optional(),
+  ARGYLE_WEBHOOK_SECRET: z.string().optional(),
+  ARGYLE_ENV: z.enum(["sandbox", "production"]).default("sandbox"),
+  PINWHEEL_API_SECRET: z.string().optional(),
+  PINWHEEL_WEBHOOK_SECRET: z.string().optional(),
+  PINWHEEL_ENV: z.enum(["sandbox", "development", "production"]).default("sandbox"),
+  TRUV_CLIENT_ID: z.string().optional(),
+  TRUV_SECRET: z.string().optional(),
+  TRUV_WEBHOOK_SECRET: z.string().optional(),
+  TRUV_ENV: z.enum(["sandbox", "development", "production"]).default("sandbox"),
+
+  /** External SGO platform bridges (optional global defaults; SGOs can also configure per-org encrypted credentials). */
+  SFT_API_BASE_URL: z.string().optional(),
+  SFT_API_KEY: z.string().optional(),
+  SFT_WEBHOOK_SECRET: z.string().optional(),
+  CLASSWALLET_API_BASE_URL: z.string().optional(),
+  CLASSWALLET_API_KEY: z.string().optional(),
+  CLASSWALLET_WEBHOOK_SECRET: z.string().optional(),
 
   /** Optional: enables model-assisted extraction for scanned/photographed documents. Without it they go to human review. */
   ANTHROPIC_API_KEY: z.string().optional(),

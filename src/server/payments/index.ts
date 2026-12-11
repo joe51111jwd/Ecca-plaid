@@ -97,5 +97,12 @@ export {
   type SandboxPaymentView,
 } from "./sandbox";
 export { SANDBOX_TEST_CARDS, type SandboxOutcome, type SandboxTestCard } from "./sandbox-cards";
+export {
+  startStripeConnectOnboarding,
+  syncStripeConnectStatus,
+  type ConnectAccountStatus,
+  type ConnectOnboardingInput,
+  type ConnectOrgKind,
+} from "./connect";
 
 export * as paymentsPolicy from "./policy";

@@ -59,7 +59,17 @@ export async function applyVerificationOutcome(payload: { handoffId: string; ver
   const db = await getDb();
   const [row] = await db.select({ verificationId: schema.handoffs.verificationId }).from(schema.handoffs).where(eq(schema.handoffs.id, payload.handoffId)).limit(1);
   if (!row || row.verificationId !== payload.verificationId) return null;
-  return syncHandoffWithVerification(payload.handoffId);
+  const updated = await syncHandoffWithVerification(payload.handoffId);
+  if (updated && updated.status === "eligible" && updated.sgoOrgId) {
+    try {
+      const { tryAutoApproveHandoff } = await import("@/server/routing");
+      const auto = await tryAutoApproveHandoff(updated.id);
+      if (auto.approved && auto.handoff) return auto.handoff;
+    } catch {
+      // Never block or fail eligibility delivery if standing auto-approval cannot execute; manual SGO queue remains active.
+    }
+  }
+  return updated;
 }
 
 /**
@@ -261,7 +271,11 @@ export interface SgoDecisionContext {
  * Moves an eligible handoff routed to `sgoOrgId` to "awarded" with `awardId`, inside the caller's transaction (the
  * one that writes the award). For the awards service only.
  */
-export async function markHandoffAwarded(tx: DbOrTx, input: { handoffId: string; sgoOrgId: string; awardId: string }, ctx: SgoDecisionContext): Promise<HandoffRow> {
+export async function markHandoffAwarded(
+  tx: DbOrTx,
+  input: { handoffId: string; sgoOrgId: string; awardId: string; instantApproved?: boolean },
+  ctx: SgoDecisionContext,
+): Promise<HandoffRow> {
   const handoff = await lockHandoff(tx, input.handoffId, { sgoOrgId: input.sgoOrgId });
   if (!handoff) throw notFound("Handoff");
   if (handoff.status !== "eligible") {
@@ -269,7 +283,13 @@ export async function markHandoffAwarded(tx: DbOrTx, input: { handoffId: string;
   }
   // The recurring expiry job runs every few minutes; a deadline that has passed ends the hold whether or not it ran.
   if (!holdIsActive(handoff, now())) throw conflict("The reservation hold for this booking has ended, so an award can no longer be offered for it.");
-  return applyTransition(tx, handoff, "awarded", { actor: ctx.actor, request: ctx.request ?? null, extra: {}, patch: { awardId: input.awardId }, metadata: { awardId: input.awardId, cause: "sgo_award" } });
+  return applyTransition(tx, handoff, "awarded", {
+    actor: ctx.actor,
+    request: ctx.request ?? null,
+    extra: {},
+    patch: { awardId: input.awardId, ...(input.instantApproved ? { instantApproved: true } : {}) },
+    metadata: { awardId: input.awardId, cause: input.instantApproved ? "sgo_standing_auto_award" : "sgo_award", instantApproved: Boolean(input.instantApproved) },
+  });
 }
 
 /**

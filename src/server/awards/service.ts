@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, lt, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema, type DbOrTx } from "@/db/client";
 import type { AwardStatus, Mode, VendorType } from "@/db/schema";
@@ -23,7 +23,8 @@ import {
 } from "./policy";
 
 /**
- * Scholarship awards: an SGO's explicit decision, never automatic after verification.
+ * Scholarship awards: an SGO's explicit decision — either manual by staff/API key, or under a standing
+ * auto-approval policy or active external SGO connector explicitly authorized by an SGO admin.
  *
  *   offered ──▶ accepted ──▶ paid
  *      │  └──────────────────▲
@@ -38,15 +39,19 @@ import {
 export type AwardRow = typeof schema.awards.$inferSelect;
 
 /**
- * Who decides for the SGO: a signed-in staff member (checked here, at least AWARD_DECIDER_ROLE) or the SGO's API
- * key (authenticated by the API layer, checked again here). `mode` is the dashboard's or the key's mode.
+ * Who decides for the SGO: a signed-in staff member (checked here, at least AWARD_DECIDER_ROLE), the SGO's API
+ * key, an enabled SGO standing auto-approval policy, or an active external SGO platform connector.
  */
 export type AwardActor =
   | { type: "user"; userId: string; mode: Mode; request?: AuditRequestInfo | null }
-  | { type: "api_key"; apiKeyId: string; mode: Mode; request?: AuditRequestInfo | null };
+  | { type: "api_key"; apiKeyId: string; mode: Mode; request?: AuditRequestInfo | null }
+  | { type: "auto_policy"; policyId: string; policyVersion: number; mode: Mode; request?: AuditRequestInfo | null }
+  | { type: "sgo_connector"; connectorId: string; externalRequestId?: string | null; mode: Mode; request?: AuditRequestInfo | null };
 
 function auditActorOf(actor: AwardActor): AuditActor {
-  return actor.type === "user" ? { type: "user", id: actor.userId } : { type: "api_key", id: actor.apiKeyId };
+  if (actor.type === "user") return { type: "user", id: actor.userId };
+  if (actor.type === "api_key") return { type: "api_key", id: actor.apiKeyId };
+  return { type: "system" };
 }
 
 async function authorize(db: DbOrTx, actor: AwardActor, sgoOrgId: string): Promise<void> {
@@ -54,6 +59,40 @@ async function authorize(db: DbOrTx, actor: AwardActor, sgoOrgId: string): Promi
   if (typeof sgoOrgId !== "string" || sgoOrgId.length === 0 || sgoOrgId.length > 128) throw forbidden();
   const [org] = await db.select({ type: schema.organizations.type }).from(schema.organizations).where(eq(schema.organizations.id, sgoOrgId)).limit(1);
   if (!org || org.type !== "sgo") throw forbidden();
+  if (actor.type === "auto_policy") {
+    if (typeof actor.policyId !== "string" || actor.policyId.length === 0) throw forbidden();
+    const [policy] = await db
+      .select({ id: schema.sgoAutoApprovalPolicies.id })
+      .from(schema.sgoAutoApprovalPolicies)
+      .where(
+        and(
+          eq(schema.sgoAutoApprovalPolicies.id, actor.policyId),
+          eq(schema.sgoAutoApprovalPolicies.sgoOrgId, sgoOrgId),
+          eq(schema.sgoAutoApprovalPolicies.mode, actor.mode),
+          eq(schema.sgoAutoApprovalPolicies.enabled, true),
+        ),
+      )
+      .limit(1);
+    if (!policy) throw forbidden("Standing auto-approval policy is not active.");
+    return;
+  }
+  if (actor.type === "sgo_connector") {
+    if (typeof actor.connectorId !== "string" || actor.connectorId.length === 0) throw forbidden();
+    const [connector] = await db
+      .select({ id: schema.sgoConnectors.id })
+      .from(schema.sgoConnectors)
+      .where(
+        and(
+          eq(schema.sgoConnectors.id, actor.connectorId),
+          eq(schema.sgoConnectors.sgoOrgId, sgoOrgId),
+          eq(schema.sgoConnectors.mode, actor.mode),
+          eq(schema.sgoConnectors.status, "active"),
+        ),
+      )
+      .limit(1);
+    if (!connector) throw forbidden("External SGO connector is not active.");
+    return;
+  }
   if (actor.type === "api_key") {
     if (typeof actor.apiKeyId !== "string" || actor.apiKeyId.length === 0) throw forbidden();
     const [key] = await db
@@ -209,6 +248,7 @@ export async function offerAward(sgoOrgId: string, input: OfferAwardInput, actor
     }
 
     const at = now();
+    const isAuto = actor.type === "auto_policy" || actor.type === "sgo_connector";
     const [award] = await tx
       .insert(schema.awards)
       .values({
@@ -222,6 +262,8 @@ export async function offerAward(sgoOrgId: string, input: OfferAwardInput, actor
         status: "offered",
         paymentMethod: data.paymentMethod,
         notes: data.notes,
+        autoApproved: isAuto,
+        autoPolicyVersion: actor.type === "auto_policy" ? actor.policyVersion : null,
         decidedBy: actor.type === "user" ? actor.userId : null,
         decidedAt: at,
         createdAt: at,
@@ -232,15 +274,31 @@ export async function offerAward(sgoOrgId: string, input: OfferAwardInput, actor
       {
         actor: auditActor,
         orgId: sgoOrgId,
-        action: "award.offer",
+        action: isAuto ? "award.auto_offer" : "award.offer",
         target: { type: "award", id: award.id },
-        metadata: { verificationId: verification.id, handoffId, requestId, amountCents: award.amountCents, paymentMethod: award.paymentMethod, mode: actor.mode },
+        metadata: {
+          verificationId: verification.id,
+          handoffId,
+          requestId,
+          amountCents: award.amountCents,
+          paymentMethod: award.paymentMethod,
+          mode: actor.mode,
+          autoApproved: isAuto,
+          ...(actor.type === "auto_policy" ? { policyId: actor.policyId, policyVersion: actor.policyVersion } : {}),
+          ...(actor.type === "sgo_connector" ? { connectorId: actor.connectorId, externalRequestId: actor.externalRequestId ?? null } : {}),
+        },
         request: actor.request ?? null,
       },
       tx,
     );
     await emitEvent({ orgId: sgoOrgId, type: "award.offered", payload: awardPayload(award), mode: verification.mode }, tx);
-    const handoff = handoffId !== null ? await markHandoffAwarded(tx, { handoffId, sgoOrgId, awardId: award.id }, { actor: auditActor, request: actor.request ?? null }) : null;
+    if (isAuto) {
+      await emitEvent({ orgId: sgoOrgId, type: "award.auto_offered", payload: { ...awardPayload(award), auto_approved: true, auto_policy_version: award.autoPolicyVersion }, mode: verification.mode }, tx);
+    }
+    const handoff =
+      handoffId !== null
+        ? await markHandoffAwarded(tx, { handoffId, sgoOrgId, awardId: award.id, instantApproved: isAuto }, { actor: auditActor, request: actor.request ?? null })
+        : null;
     return { award, handoff };
   });
 }
@@ -341,6 +399,15 @@ export async function updateAwardStatus(sgoOrgId: string, awardId: string, input
     }
     const [updated] = await tx.update(schema.awards).set({ status }).where(and(eq(schema.awards.id, award.id), eq(schema.awards.status, award.status))).returning();
     if (!updated) throw conflict("The award changed while this request was being handled. Try again.");
+    if (status === "revoked" && award.autoApproved && award.autoPolicyVersion !== null) {
+      await tx
+        .update(schema.sgoAutoApprovalPolicies)
+        .set({
+          budgetReservedCents: sql`greatest(0, ${schema.sgoAutoApprovalPolicies.budgetReservedCents} - ${award.amountCents})`,
+          updatedAt: now(),
+        })
+        .where(and(eq(schema.sgoAutoApprovalPolicies.sgoOrgId, sgoOrgId), eq(schema.sgoAutoApprovalPolicies.mode, actor.mode)));
+    }
     // After the award row says "revoked", so the handoff.declined event no longer carries the award.
     const handoff =
       declineLinked && award.handoffId
@@ -383,6 +450,15 @@ export async function setRequestAwardStatus(
   if (!canChangeAwardStatus(award.status, input.status)) throw conflict(`An award that is ${award.status} cannot become ${input.status}.`);
   const [updated] = await tx.update(schema.awards).set({ status: input.status }).where(and(eq(schema.awards.id, award.id), eq(schema.awards.status, award.status))).returning();
   if (!updated) throw conflict("The award changed while this request was being handled. Try again.");
+  if (input.status === "revoked" && award.autoApproved && award.autoPolicyVersion !== null) {
+    await tx
+      .update(schema.sgoAutoApprovalPolicies)
+      .set({
+        budgetReservedCents: sql`greatest(0, ${schema.sgoAutoApprovalPolicies.budgetReservedCents} - ${award.amountCents})`,
+        updatedAt: now(),
+      })
+      .where(and(eq(schema.sgoAutoApprovalPolicies.sgoOrgId, input.sgoOrgId), eq(schema.sgoAutoApprovalPolicies.mode, ctx.mode)));
+  }
   await audit(
     {
       actor: ctx.actor,

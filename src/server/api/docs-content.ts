@@ -24,6 +24,8 @@ export const EVENT_CATALOGUE: Readonly<Record<EventType, EventDoc>> = Object.fre
   "donation.refunded": { receiver: "SGO", when: "An operator recorded a refund of a gift.", data: "Donation" },
   "acknowledgment.issued": { receiver: "SGO", when: "An annual donor acknowledgment was issued (or reissued).", data: "Acknowledgment" },
   "award.offered": { receiver: "SGO", when: "Your organization offered a scholarship award.", data: "Award" },
+  "award.auto_offered": { receiver: "SGO", when: "Your standing auto-approval policy offered an instant scholarship award within your pre-authorized budget pool.", data: "Award" },
+  "sgo_connector.decided": { receiver: "SGO", when: "An external SGO platform bridge returned an approval or decline decision for a routed scholarship request.", data: "SgoConnectorDecision" },
   "handoff.started": { receiver: "Business", when: "A handoff was created; the reservation hold started.", data: "Handoff" },
   "handoff.held": { receiver: "Business", when: "The family submitted; the hold continues while the result or the SGO's decision is pending.", data: "Handoff" },
   "handoff.eligible": { receiver: "Business", when: "The household verified as eligible. Not an award and not a payment: the SGO decides next.", data: "Handoff" },

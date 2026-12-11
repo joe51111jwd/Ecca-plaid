@@ -61,6 +61,12 @@ export const ID_PREFIX = {
   disbursement: "dsb",
   vendorPayLink: "vpl",
   vendorAcceptance: "vac",
+  autoPolicy: "ap",
+  sgoConnector: "sgc",
+  connectorCall: "scc",
+  givingCircle: "cir",
+  sgoInvoice: "sinv",
+  sgoInvoiceLine: "sinl",
 } as const;
 
 export type IdKind = keyof typeof ID_PREFIX;

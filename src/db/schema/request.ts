@@ -257,6 +257,10 @@ export const purchaseRequests = pgTable(
     route: text("route").$type<PaymentRoute>(),
     /** The SGO's internal notes on the approval (never shown to the family or the vendor). */
     approvalNotes: text("approval_notes"),
+    /** True when approved automatically under the SGO's pre-authorized standing policy. */
+    autoApproved: boolean("auto_approved").notNull().default(false),
+    /** Standing policy version active at auto-approval. */
+    autoPolicyVersion: integer("auto_policy_version"),
     /** The SGO's override of the family's chargedByStudentSchool answer at approval, when it made one. */
     chargedByStudentSchoolDecided: boolean("charged_by_student_school_decided"),
     duplicateAcknowledgement: jsonb("duplicate_acknowledgement").$type<RequestAcknowledgement>(),
@@ -445,8 +449,8 @@ export const DISBURSEMENT_STATUSES: readonly DisbursementStatus[] = ["pending", 
 export type DisbursementMethod = "recorded_check" | "recorded_ach" | "recorded_other" | "vendor_payout" | "wallet_card";
 export const DISBURSEMENT_METHODS: readonly DisbursementMethod[] = ["recorded_check", "recorded_ach", "recorded_other", "vendor_payout", "wallet_card"];
 
-/** `recorded`: no provider (the SGO's own bank). `sandbox`: simulated; no money moves. */
-export type DisbursementProviderName = "recorded" | "sandbox";
+/** `recorded`: SGO's own bank. `sandbox`: simulated. `stripe_issuing`/`stripe_connect`/`ap_payout`: connected real providers. */
+export type DisbursementProviderName = "recorded" | "sandbox" | "stripe_issuing" | "stripe_connect" | "ap_payout";
 export type VendorPayoutSpeed = "standard" | "instant";
 
 /** The SGO's recorded confirmation that it ran its duplicate check before a reimbursement (01-rules.md F6). */

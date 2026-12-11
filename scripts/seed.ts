@@ -48,6 +48,12 @@ export const DEMO_SGOS = Object.freeze({
 /** The fictional camp. Its name matches the /demo/camp site (src/features/handoff/demo.ts) so that site uses it. */
 export const DEMO_CAMP_NAME = "Camp Cedar Creek (demo)";
 
+/** The fictional EdTech SaaS app shown on /demo/edtech (drop-in <passport-button> instant checkout). */
+export const DEMO_EDTECH_NAME = "NovaMath AI Tutor (demo)";
+
+/** The seeded community giving circle on /circles/austin-stem-circle. */
+export const DEMO_GIVING_CIRCLE_SLUG = "austin-stem-circle";
+
 /**
  * Local port of the demo webhook listener. The seed (and scripts/record-demo.ts) listen here so that webhook
  * deliveries to the seeded endpoint succeed with a verified signature instead of piling up as retries.
@@ -306,6 +312,11 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
   const requests = await import("@/server/requests");
   const disbursements = await import("@/server/disbursements");
   const vendors = await import("@/server/vendors");
+  const routing = await import("@/server/routing");
+  const sgoConnectors = await import("@/server/sgo-connectors");
+  const circles = await import("@/server/circles");
+  const { eq } = await import("drizzle-orm");
+  const { schema } = await import("@/db/client");
   const { centralDateString, now: clockNow } = await import("@/lib/clock");
 
   const created: string[] = [];
@@ -847,6 +858,114 @@ export async function seedDemo(opts: SeedOptions = {}): Promise<SeedResult> {
   const vendorPayLinkUrl = payMail ? (email.extractLinks(payMail.text).find((l) => l.includes("/pay/")) ?? null) : null;
 
   await drain();
+
+  /* -------- EdTech instant checkout demo (NovaMath AI Tutor), standing auto-approval pool, external SGO bridge & giving circle */
+  let edtechId = await findOrg(DEMO_EDTECH_NAME, "business");
+  if (!edtechId) {
+    edtechId = (
+      await businesses.createBusiness(
+        {
+          name: DEMO_EDTECH_NAME,
+          vendorType: "tutoring",
+          website: "https://novamath.example.com",
+          billingEmail: "billing@novamath-demo.example",
+          ownerEmail: "founder@novamath-demo.example",
+        },
+        bizSys,
+      )
+    ).org.id;
+    created.push(`business ${DEMO_EDTECH_NAME}`);
+  } else skipped.push(`business ${DEMO_EDTECH_NAME}`);
+
+  const edtechOrigins = [...new Set([new URL(appUrl("/")).origin, "http://localhost:3000", "http://localhost:3210"])];
+  const { profile: edtechProfile } = await businesses.getBusinessProfile(edtechId);
+  const missingOrigins = edtechOrigins.filter((o) => !edtechProfile.allowedOrigins.includes(o));
+  if (missingOrigins.length > 0 || edtechProfile.brandColor !== "#0f4c81") {
+    await businesses.updateBusinessProfile(
+      edtechId,
+      { allowedOrigins: [...new Set([...edtechProfile.allowedOrigins, ...edtechOrigins])], brandColor: "#0f4c81", holdWindowHours: 72 },
+      bizSys,
+    );
+  }
+  if (edtechProfile.monthlyPlatformFeeCents !== 50_000 || edtechProfile.successFeeBps !== 1000) {
+    const db = await getDb();
+    await db
+      .update(schema.businessProfiles)
+      .set({ monthlyPlatformFeeCents: 50_000, successFeeBps: 1000, successFeeFlatCents: 0 })
+      .where(eq(schema.businessProfiles.orgId, edtechId));
+  }
+  const edtechPartnerships = await businesses.listPartnershipsForBusiness(edtechId);
+  const edtechWithA = edtechPartnerships.find((p) => p.sgo.orgId === sgoA);
+  if (!edtechWithA || edtechWithA.partnership.status !== "active") {
+    const p =
+      edtechWithA && edtechWithA.partnership.status === "pending"
+        ? edtechWithA.partnership
+        : await businesses.requestPartnership({ businessOrgId: edtechId, sgoOrgId: sgoA }, bizSys);
+    await businesses.respondToPartnership(sgoA, p.id, "active", bizSys);
+    created.push("partnership NovaMath ↔ Lone Star");
+  }
+
+  // Enable Lone Star's test-mode standing auto-approval pool for tutoring/EdTech after all manual review scenarios are seeded.
+  const existingAutoPolicy = await routing.getAutoApprovalPolicy(sgoA, "test");
+  if (!existingAutoPolicy.enabled) {
+    await routing.upsertAutoApprovalPolicy(
+      sgoA,
+      "test",
+      {
+        enabled: true,
+        budgetCapCents: 5_000_000,
+        maxAwardCents: 100_000,
+        maxPerStudentYearCents: 500_000,
+        allowedVendorTypes: ["tutoring"],
+        allowedCategories: ["academic_tutoring", "computer_technology"],
+        requirePreApprovedVendor: true,
+        requireUnambiguousEligible: true,
+        autoIssueDisbursement: false,
+        defaultPaymentMethod: "direct_to_vendor",
+        authorizationNote: "SYNTHETIC: Standing auto-approval pool for eligible tutoring & EdTech checkouts up to $1,000.",
+      },
+      { type: "system", reason: "demo seed (synthetic data)" },
+    );
+    created.push("standing auto-approval policy (Lone Star test)");
+  } else skipped.push("standing auto-approval policy (Lone Star test)");
+
+  // Seed a sandbox instant external SGO bridge on Bluebonnet to demonstrate external SGO connector routing.
+  const existingConnectors = await sgoConnectors.listSgoConnectors(sgoB, "test");
+  if (existingConnectors.length === 0) {
+    await sgoConnectors.createSgoConnector(
+      sgoB,
+      "test",
+      {
+        kind: "sandbox_instant",
+        name: "SFT Sandbox Instant Bridge (demo)",
+        config: { maxInstantAwardCents: 100_000 },
+      },
+      { type: "system", reason: "demo seed (synthetic data)" },
+    );
+    created.push("SGO external bridge (Bluebonnet sandbox_instant)");
+  } else skipped.push("SGO external bridge (Bluebonnet sandbox_instant)");
+
+  // Seed a community Giving Circle on Lone Star.
+  const existingCircle = await circles.getPublicGivingCircle(DEMO_GIVING_CIRCLE_SLUG);
+  if (!existingCircle) {
+    await circles.createGivingCircle(
+      sgoA,
+      "test",
+      {
+        slug: DEMO_GIVING_CIRCLE_SLUG,
+        name: "Austin K-12 STEM Giving Circle",
+        beneficiaryName: "Austin Student STEM & Tutoring Community",
+        beneficiaryKind: "youth_program",
+        description:
+          "Community donors pooling IRC §25F contributions into Lone Star Scholarship Fund's segregated scholarship account to support K-12 STEM tutoring and learning technology.",
+        goalCents: 1_700_000,
+      },
+      { type: "system", reason: "demo seed (synthetic data)" },
+    );
+    created.push(`giving circle ${DEMO_GIVING_CIRCLE_SLUG}`);
+  } else skipped.push(`giving circle ${DEMO_GIVING_CIRCLE_SLUG}`);
+
+  await drain();
   listener?.close();
 
   const credentials: DemoCredentials = {
@@ -911,7 +1030,8 @@ appears in the development outbox at ${base}/dev/mail — no real email is ever 
 Purchase requests (any vendor): ${base}/sgo/requests  ·  vendors: ${base}/sgo/vendors${credentials.vendorPayLinkUrl ? `
 Vendor payment page (waiting for the vendor): ${credentials.vendorPayLinkUrl}` : ""}
 
-Public pages: ${base}/  ${base}/give  ${base}/demo/camp  ${base}/docs  ${base}/styleguide
+Public pages: ${base}/  ${base}/edtech  ${base}/demo/edtech  ${base}/circles  ${base}/give  ${base}/demo/camp  ${base}/docs
+Diagnostics:  ${base}/admin/connections  ·  npm run connections:check
 Sandbox API key and webhook secret: ${join(env().ECCA_DATA_DIR, CREDENTIALS_FILE)}${credentials.apiKey ? "" : " (created on an earlier run)"}`);
   } finally {
     await closeDb();

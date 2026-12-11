@@ -66,7 +66,10 @@ export {
 export { isCountableSource, isReviewSource, reportToEvidence, type ReportEvidence } from "./normalize";
 export { RAIL_DECLINED_COPY, RAIL_FAILURE_COPY, RAIL_REVOKED_COPY, RAIL_STATUS_LABELS, railFailureMessage, SIMULATED_PROVIDER_NAME, type RailLocale } from "./copy";
 export { RAIL_POLICY, SIMULATED_SLOW_READY_AFTER_MS } from "./policy";
-export { configuredRailProviderId, getRailProvider, RAIL_PROVIDER_INFO, railModeMismatch, railProviderForMode, setRailProviderForTests } from "./providers";
+export { configuredRailProviderId, getRailProvider, isRailConfigured, listAvailableRails, RAIL_PROVIDER_INFO, railModeMismatch, railProviderForMode, setRailProviderForTests, webhookPathForRail } from "./providers";
 export { SIMULATED_PERSONA_IDS, SIMULATED_PERSONAS, simulatedPersonasFor, simulatedRail, type SimulatedPersonaId } from "./simulated";
 export { createPlaidRail, type PlaidConfig, type PlaidRail } from "./plaid";
+export { createArgyleRail, type ArgyleConfig, type ArgyleRail } from "./argyle";
+export { createPinwheelRail, type PinwheelConfig, type PinwheelRail } from "./pinwheel";
+export { createTruvRail, type TruvConfig, type TruvRail } from "./truv";
 export { customerFileNumberFor, getTranscriptGuide, TRANSCRIPT_GUIDE_SOURCES, TRANSCRIPT_GUIDE_VERSION, type TranscriptGuide, type TranscriptGuideStep } from "./transcript";

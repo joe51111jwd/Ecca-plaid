@@ -386,6 +386,7 @@ export const incomeItems = pgTable(
 /* Data rails (auto-submit) ---------------------------------------------------------------------------- */
 
 export type RailStatus = "created" | "connecting" | "connected" | "syncing" | "ready" | "failed" | "declined" | "revoked";
+export type RailProviderName = "simulated" | "plaid" | "argyle" | "pinwheel" | "truv" | "irs_transcript";
 
 export const railConnections = pgTable(
   "rail_connections",
@@ -394,7 +395,7 @@ export const railConnections = pgTable(
     householdId: text("household_id").notNull().references(() => households.id),
     verificationId: text("verification_id").notNull().references(() => verifications.id),
     memberId: text("member_id").references(() => householdMembers.id),
-    provider: text("provider").$type<"simulated" | "plaid" | "irs_transcript">().notNull(),
+    provider: text("provider").$type<RailProviderName>().notNull(),
     kind: text("kind").$type<"payroll" | "bank" | "transcript">().notNull().default("payroll"),
     status: text("status").$type<RailStatus>().notNull().default("created"),
     externalId: text("external_id"),
@@ -434,7 +435,7 @@ export const reviewTasks = pgTable(
   (t) => [index("review_tasks_org_idx").on(t.orgId, t.status), index("review_tasks_verification_idx").on(t.verificationId)],
 );
 
-/* Scholarship awards (an SGO decision; never automatic after verification) ----------------------------- */
+/* Scholarship awards (an SGO decision: manual or authorized standing auto-approval policy) ------------- */
 
 export type AwardStatus = "offered" | "accepted" | "paid" | "declined" | "revoked";
 
@@ -453,6 +454,10 @@ export const awards = pgTable(
     /** How the SGO intends to pay the qualified expense. */
     paymentMethod: text("payment_method").$type<"direct_to_vendor" | "qualified_digital_wallet" | "reimbursement" | "other">().notNull().default("direct_to_vendor"),
     notes: text("notes"),
+    /** True when issued under the SGO's pre-authorized standing auto-approval policy. */
+    autoApproved: boolean("auto_approved").notNull().default(false),
+    /** Policy version active when the auto-award was issued. */
+    autoPolicyVersion: integer("auto_policy_version"),
     decidedBy: text("decided_by").references(() => users.id),
     decidedAt: ts("decided_at").notNull().defaultNow(),
     createdAt: createdAt(),

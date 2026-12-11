@@ -14,6 +14,10 @@ export const businessProfiles = pgTable("business_profiles", {
   billingEmail: text("billing_email"),
   /** Processor customer id for invoicing (e.g. Stripe cus_...). */
   paymentsCustomerId: text("payments_customer_id"),
+  /** Connected payout account id for receiving direct scholarship vendor payouts (e.g. Stripe Connect acct_...). */
+  payoutAccountId: text("payout_account_id"),
+  /** Optional monthly SaaS platform fee billed separately to the business (e.g. 50_000 = $500/mo). Never charged to families. */
+  monthlyPlatformFeeCents: bigint("monthly_platform_fee_cents", { mode: "number" }).notNull().default(0),
   /** Success fee per completed scholarship-funded booking: a flat amount and/or basis points of the booking. Billed to the business only. */
   successFeeFlatCents: bigint("success_fee_flat_cents", { mode: "number" }).notNull().default(0),
   successFeeBps: integer("success_fee_bps").notNull().default(0),
@@ -53,8 +57,8 @@ export type HandoffStatus = "started" | "verifying" | "held" | "eligible" | "awa
 
 /** How a handoff was created: server-to-server with the business's secret API key, or from the embed with its publishable key. */
 export type HandoffCreatedVia = "api" | "embed";
-/** How the partner SGO was chosen: the business named it, it was the only active partner, or the family picked it. */
-export type HandoffSgoChoice = "business" | "single_partner" | "family";
+/** How the partner SGO was chosen: the business named it, it was the only active partner, smart router picked it, or the family picked it. */
+export type HandoffSgoChoice = "business" | "single_partner" | "smart_router" | "family";
 /** Who canceled a handoff. */
 export type HandoffCanceledBy = "business" | "family" | "system";
 
@@ -71,6 +75,10 @@ export const handoffs = pgTable(
     bookingRef: text("booking_ref").notNull(),
     bookingDescription: text("booking_description"),
     bookingAmountCents: bigint("booking_amount_cents", { mode: "number" }),
+    /** Optional §530 expense category declared for this booking (e.g. academic_tutoring, computer_technology). */
+    expenseCategory: text("expense_category"),
+    /** True when the award on this handoff was issued instantly via an SGO's standing policy or external SGO connector. */
+    instantApproved: boolean("instant_approved").notNull().default(false),
     familyEmail: text("family_email"),
     studentFirstName: text("student_first_name"),
     studentLastName: text("student_last_name"),

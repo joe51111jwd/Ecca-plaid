@@ -8,6 +8,9 @@ import { conflict, invalid, notFound } from "@/lib/errors";
 import { newToken } from "@/lib/ids";
 import { newSortableId } from "@/server/audit";
 import type { EnqueueOptions, JobHandler, JobHandlers } from "./types";
+import { wakeInlineRunner } from "./wake";
+
+export { wakeInlineRunner };
 
 /**
  * Postgres-backed job queue on the `jobs` table.
@@ -154,11 +157,15 @@ async function insertUnlessExists(db: DbOrTx, row: typeof jobs.$inferInsert, key
 export async function enqueue(type: string, payload: Record<string, unknown> = {}, opts: EnqueueOptions = {}, dbOrTx?: DbOrTx): Promise<EnqueueResult> {
   const row = newJobRow(type, payload, opts);
   const db = dbOrTx ?? (await getDb());
+  let result: EnqueueResult;
   if (!row.dedupeKey) {
     await db.insert(jobs).values(row);
-    return { id: row.id, enqueued: true };
+    result = { id: row.id, enqueued: true };
+  } else {
+    result = await insertUnlessExists(db, row, row.dedupeKey, "active");
   }
-  return insertUnlessExists(db, row, row.dedupeKey, "active");
+  if (result.enqueued && (!row.runAt || row.runAt <= now())) wakeInlineRunner();
+  return result;
 }
 
 /**
