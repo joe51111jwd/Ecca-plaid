@@ -1,15 +1,15 @@
-import { bigint, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, pk, updatedAt } from "./_shared";
 
-/** Allowance categories a Stipend customer can run. */
-export type StipendAllowance = "home_office" | "learning" | "wellness" | "travel" | "meals" | "equipment";
+/** What an education business sells that a family could pay for with an ECCA scholarship. */
+export type StipendOffering = "tuition" | "tutoring" | "online" | "curriculum" | "therapy" | "testing";
 
-/** Company size bands offered on the Stipend signup form. */
-export type StipendTeamSize = "1-10" | "11-50" | "51-200" | "201-1000" | "1000+";
+/** How many families a business serves in a year, as offered on the waitlist form. */
+export type StipendFamiliesBand = "1-50" | "51-250" | "251-1000" | "1001-5000" | "5000+";
 
 /**
- * Sign-ups from the Stipend site (/stipend/signup). One row per work email: signing up again with the same
- * address updates the row instead of creating a second account request.
+ * Businesses on the Stipend waitlist (/stipend/signup). One row per work email: joining again with the same
+ * address updates the row and keeps its place in line.
  */
 export const stipendSignups = pgTable(
   "stipend_signups",
@@ -19,11 +19,12 @@ export const stipendSignups = pgTable(
     email: text("email").notNull(),
     fullName: text("full_name").notNull(),
     company: text("company").notNull(),
-    teamSize: text("team_size").$type<StipendTeamSize>().notNull(),
-    country: text("country").notNull(),
-    allowances: jsonb("allowances").$type<StipendAllowance[]>().notNull().default([]),
-    /** Planned monthly allowance per person, in cents. */
-    monthlyPerPersonCents: bigint("monthly_per_person_cents", { mode: "number" }).notNull(),
+    /** The business's website, as typed (scheme added when missing). */
+    website: text("website"),
+    offerings: jsonb("offerings").$type<StipendOffering[]>().notNull().default([]),
+    families: text("families").$type<StipendFamiliesBand>().notNull(),
+    /** US state (or "Nationwide") the business mostly serves. */
+    state: text("state").notNull(),
     /** Where the person came from (utm_source or a referring page), if known. */
     source: text("source"),
     createdAt: createdAt(),

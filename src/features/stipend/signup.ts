@@ -2,7 +2,7 @@ import { and, eq, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema } from "@/db/client";
 import { newId } from "@/lib/ids";
-import { STIPEND_ALLOWANCES, STIPEND_COUNTRIES, STIPEND_TEAM_SIZES, type StipendAllowance, type StipendTeamSize } from "./options";
+import { STIPEND_FAMILIES, STIPEND_OFFERINGS, STIPEND_STATES, type StipendFamiliesBand, type StipendOffering } from "./options";
 
 export const stipendSignupSchema = z.object({
   email: z
@@ -12,16 +12,19 @@ export const stipendSignupSchema = z.object({
     .pipe(z.email("Enter a valid email address.")),
   fullName: z.string().trim().min(2, "Enter your full name.").max(120),
   company: z.string().trim().min(1, "Enter your company name.").max(160),
-  teamSize: z.enum(STIPEND_TEAM_SIZES as [StipendTeamSize, ...StipendTeamSize[]], { error: "Choose your team size." }),
-  country: z.enum(STIPEND_COUNTRIES, { error: "Choose a country." }),
-  allowances: z
-    .array(z.enum(STIPEND_ALLOWANCES.map((a) => a.value) as [StipendAllowance, ...StipendAllowance[]]))
-    .min(1, "Pick at least one allowance.")
+  website: z
+    .string()
+    .trim()
+    .max(200)
+    .transform((v) => (v && !/^https?:\/\//i.test(v) ? `https://${v}` : v))
+    .pipe(z.union([z.literal(""), z.url({ protocol: /^https?$/, hostname: z.regexes.domain, error: "Enter your website, like example.com." })]))
+    .transform((v) => v || undefined),
+  offerings: z
+    .array(z.enum(STIPEND_OFFERINGS.map((o) => o.value) as [StipendOffering, ...StipendOffering[]]))
+    .min(1, "Pick at least one thing you sell.")
     .transform((a) => [...new Set(a)]),
-  monthlyPerPerson: z.coerce
-    .number({ error: "Enter an amount." })
-    .min(10, "The smallest allowance is $10 a month.")
-    .max(10_000, "The largest allowance is $10,000 a month."),
+  families: z.enum(STIPEND_FAMILIES as [StipendFamiliesBand, ...StipendFamiliesBand[]], { error: "Choose how many families you serve." }),
+  state: z.enum(STIPEND_STATES, { error: "Choose a state." }),
   source: z.string().trim().max(200).optional(),
 });
 
@@ -40,10 +43,10 @@ export function parseStipendSignup(formData: FormData): ParseResult {
     email: str("email") ?? "",
     fullName: str("fullName") ?? "",
     company: str("company") ?? "",
-    teamSize: str("teamSize") ?? "",
-    country: str("country") ?? "",
-    allowances: formData.getAll("allowances").filter((v): v is string => typeof v === "string"),
-    monthlyPerPerson: str("monthlyPerPerson") || undefined,
+    website: str("website") ?? "",
+    offerings: formData.getAll("offerings").filter((v): v is string => typeof v === "string"),
+    families: str("families") ?? "",
+    state: str("state") ?? "",
     source: str("source") || undefined,
   });
   if (result.success) return { ok: true, data: result.data };
@@ -67,10 +70,10 @@ export async function saveStipendSignup(data: StipendSignup): Promise<{ id: stri
     email: data.email,
     fullName: data.fullName,
     company: data.company,
-    teamSize: data.teamSize,
-    country: data.country,
-    allowances: data.allowances,
-    monthlyPerPersonCents: Math.round(data.monthlyPerPerson * 100),
+    website: data.website ?? null,
+    offerings: data.offerings,
+    families: data.families,
+    state: data.state,
     source: data.source ?? null,
   };
   const [row] = await db

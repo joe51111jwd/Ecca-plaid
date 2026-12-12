@@ -17,7 +17,7 @@ export default async function StipendWaitlistPage({ searchParams }: { searchPara
   return (
     <div className="stp-join">
       <div className="stp-join__art">
-        <Bloom seed={3} seat={[0.5, 0.02]} size={0.55} time={30} />
+        <Bloom seed={3} seat={[0.5, 0.02]} size={0.55} time={30} speed={2} follow={0.05} />
       </div>
       <div className="stp-join__veil" aria-hidden="true" />
       <header className="stp-join__top">
@@ -25,16 +25,16 @@ export default async function StipendWaitlistPage({ searchParams }: { searchPara
       </header>
       <main id={MAIN_CONTENT_ID} style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center" }}>
         <div className="stp-join__intro">
-          <p className="stp-kicker stp-label">Waitlist open · Winter 2026</p>
+          <p className="stp-kicker stp-label">Waitlist open · ECCA begins 2027</p>
           <h1 className="stp-display">
-            Some money is a <em>promise.</em>
+            Free <em>money.</em>
           </h1>
-          <p>Put your company on the list. We onboard teams in the order they join, and set each one up with the allowances it told us about.</p>
+          <p>Put your business on the list. We bring schools, tutors and learning companies on in the order they join, ready for the first ECCA scholarships.</p>
         </div>
         <div className="stp-formcard">
           <StipendSignupForm initialEmail={email} source={source} />
         </div>
-        <p className="stp-join__foot stp-label">Paid in full · on the day it was promised</p>
+        <p className="stp-join__foot stp-label">For schools, tutors and learning companies</p>
       </main>
     </div>
   );

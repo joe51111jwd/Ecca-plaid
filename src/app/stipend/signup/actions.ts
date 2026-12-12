@@ -7,11 +7,11 @@ import type { StipendSignupState } from "./state";
 export async function stipendSignupAction(previous: StipendSignupState, formData: FormData): Promise<StipendSignupState> {
   const attempt = previous.attempt + 1;
   const values: Record<string, string | string[]> = {};
-  for (const key of ["email", "fullName", "company", "teamSize", "country", "monthlyPerPerson", "source"]) {
+  for (const key of ["email", "fullName", "company", "website", "families", "state", "source"]) {
     const v = formData.get(key);
     if (typeof v === "string") values[key] = v;
   }
-  values.allowances = formData.getAll("allowances").filter((v): v is string => typeof v === "string");
+  values.offerings = formData.getAll("offerings").filter((v): v is string => typeof v === "string");
 
   const parsed = parseStipendSignup(formData);
   if (!parsed.ok) return { status: "error", attempt, fieldErrors: parsed.fieldErrors, values };
@@ -28,6 +28,6 @@ export async function stipendSignupAction(previous: StipendSignupState, formData
     status: "done",
     attempt,
     position,
-    summary: { fullName: d.fullName, email: d.email, company: d.company, teamSize: d.teamSize, allowances: d.allowances, monthlyPerPerson: d.monthlyPerPerson },
+    summary: { fullName: d.fullName, email: d.email, company: d.company, website: d.website, offerings: d.offerings, families: d.families, state: d.state },
   };
 }

@@ -17,9 +17,9 @@ export function Arrow() {
 }
 
 export const STIPEND_NAV = [
-  { href: "/stipend#allowances", label: "Allowances" },
-  { href: "/stipend#ledger", label: "Ledger" },
   { href: "/stipend#how", label: "How it works" },
+  { href: "/stipend#ledger", label: "Ledger" },
+  { href: "/stipend#covers", label: "What it pays for" },
   { href: "/stipend#monogram", label: "The mark" },
 ];
 
@@ -64,7 +64,7 @@ export function StipendFooter() {
         </ul>
         <div className="stp-footer__legal">
           <span>© Stipend</span>
-          <span className="stp-label">Paid in full · on the day it was promised</span>
+          <span className="stp-label">Free money · at your checkout</span>
         </div>
       </div>
     </footer>

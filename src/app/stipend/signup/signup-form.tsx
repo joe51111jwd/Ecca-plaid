@@ -4,13 +4,12 @@ import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { Arrow } from "@/components/stipend/chrome";
 import { StipendMark } from "@/components/stipend/logo";
-import { estimateMonthlyTotal, STEP_ONE_FIELDS, STIPEND_ALLOWANCES, STIPEND_COUNTRIES, STIPEND_TEAM_SIZES, type StipendTeamSize } from "@/features/stipend/options";
+import { STEP_ONE_FIELDS, STIPEND_FAMILIES, STIPEND_OFFERINGS, STIPEND_STATES } from "@/features/stipend/options";
 import { stipendSignupAction } from "./actions";
 import type { StipendSignupState } from "./state";
 
-const usd = (n: number, digits = 0) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: digits, minimumFractionDigits: digits });
-
-const ALLOWANCE_LABEL = Object.fromEntries(STIPEND_ALLOWANCES.map((a) => [a.value, a.label]));
+const OFFERING_LABEL = Object.fromEntries(STIPEND_OFFERINGS.map((o) => [o.value, o.label]));
+const familiesLabel = (band: string) => `${band.replace("-", "–")} families a year`;
 
 export function StipendSignupForm({ initialEmail, source }: { initialEmail: string; source: string }) {
   const [state, formAction, pending] = useActionState<StipendSignupState, FormData>(stipendSignupAction, {
@@ -30,13 +29,10 @@ function FormBody({ state, formAction, pending }: { state: Exclude<StipendSignup
   const str = (k: string, fallback = "") => (typeof values[k] === "string" ? (values[k] as string) : fallback);
   const errorOnStepOne = STEP_ONE_FIELDS.some((f) => errors[f]);
   const [step, setStep] = useState<1 | 2>(state.status === "error" && !errorOnStepOne ? 2 : 1);
-  const [teamSize, setTeamSize] = useState<StipendTeamSize>((str("teamSize") as StipendTeamSize) || "11-50");
-  const [monthly, setMonthly] = useState(str("monthlyPerPerson", "150"));
   const stepOneRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  const checked = new Set(Array.isArray(values.allowances) ? values.allowances : ["home_office", "learning"]);
-  const perPerson = Number(monthly) || 0;
+  const checked = new Set(Array.isArray(values.offerings) ? values.offerings : []);
 
   function next() {
     // Use the browser's own validation for the first step before moving on.
@@ -48,7 +44,7 @@ function FormBody({ state, formAction, pending }: { state: Exclude<StipendSignup
       }
     }
     setStep(2);
-    requestAnimationFrame(() => formRef.current?.querySelector<HTMLInputElement>("input[name=allowances]")?.focus());
+    requestAnimationFrame(() => formRef.current?.querySelector<HTMLInputElement>("input[name=offerings]")?.focus());
   }
 
   const fieldError = (name: string) =>
@@ -65,8 +61,8 @@ function FormBody({ state, formAction, pending }: { state: Exclude<StipendSignup
         <span data-on="true" />
         <span data-on={step === 2} />
       </div>
-      <h2>{step === 1 ? "Tell us about your company" : "What would you run on Stipend?"}</h2>
-      <p className="stp-formcard__sub" aria-live="polite">{step === 1 ? "Step 1 of 2 · Who you are" : "Step 2 of 2 · Helps us set you up first"}</p>
+      <h2>{step === 1 ? "Tell us about your business" : "What do families buy from you?"}</h2>
+      <p className="stp-formcard__sub" aria-live="polite">{step === 1 ? "Step 1 of 2 · Who you are" : "Step 2 of 2 · So we can check what the scholarship covers"}</p>
 
       {errors.form ? (
         <div className="stp-banner" role="alert">
@@ -88,33 +84,16 @@ function FormBody({ state, formAction, pending }: { state: Exclude<StipendSignup
           {fieldError("fullName")}
         </div>
         <div className="stp-field">
-          <label htmlFor="company">Company</label>
+          <label htmlFor="company">Business name</label>
           <input className="stp-input" id="company" name="company" required autoComplete="organization" defaultValue={str("company")} {...invalid("company")} />
           {fieldError("company")}
         </div>
-        <div className="stp-row">
-          <div className="stp-field">
-            <label htmlFor="teamSize">Team size</label>
-            <select className="stp-input" id="teamSize" name="teamSize" required value={teamSize} onChange={(e) => setTeamSize(e.target.value as StipendTeamSize)} {...invalid("teamSize")}>
-              {STIPEND_TEAM_SIZES.map((s) => (
-                <option key={s} value={s}>
-                  {s} people
-                </option>
-              ))}
-            </select>
-            {fieldError("teamSize")}
-          </div>
-          <div className="stp-field">
-            <label htmlFor="country">Country</label>
-            <select className="stp-input" id="country" name="country" required defaultValue={str("country", "United States")} {...invalid("country")}>
-              {STIPEND_COUNTRIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-            {fieldError("country")}
-          </div>
+        <div className="stp-field">
+          <label htmlFor="website">
+            Website <span className="stp-optional">Optional</span>
+          </label>
+          <input className="stp-input" id="website" name="website" type="text" inputMode="url" autoComplete="url" placeholder="example.com" defaultValue={str("website")} {...invalid("website")} />
+          {fieldError("website")}
         </div>
         <div className="stp-form-actions">
           <button type="button" className="stp-btn stp-btn--primary" onClick={next}>
@@ -125,49 +104,47 @@ function FormBody({ state, formAction, pending }: { state: Exclude<StipendSignup
 
       <div className="stp-fields" hidden={step !== 2}>
         <div className="stp-field">
-          <fieldset aria-describedby={errors.allowances ? "allowances-error" : undefined}>
-            <legend>Allowances</legend>
+          <fieldset aria-describedby={errors.offerings ? "offerings-error" : undefined}>
+            <legend>What you sell</legend>
             <div className="stp-chips">
-              {STIPEND_ALLOWANCES.map((a) => (
-                <label key={a.value} className="stp-chip">
-                  <input type="checkbox" name="allowances" value={a.value} defaultChecked={checked.has(a.value)} />
+              {STIPEND_OFFERINGS.map((o) => (
+                <label key={o.value} className="stp-chip">
+                  <input type="checkbox" name="offerings" value={o.value} defaultChecked={checked.has(o.value)} />
                   <span>
-                    {a.label}
-                    <small>{a.hint}</small>
+                    {o.label}
+                    <small>{o.hint}</small>
                   </span>
                 </label>
               ))}
             </div>
           </fieldset>
-          {fieldError("allowances")}
+          {fieldError("offerings")}
         </div>
-        <div className="stp-field">
-          <label htmlFor="monthlyPerPerson">Monthly budget per person</label>
-          <div className="stp-money">
-            <span>$</span>
-            <input
-              className="stp-input"
-              id="monthlyPerPerson"
-              name="monthlyPerPerson"
-              type="number"
-              inputMode="decimal"
-              min={10}
-              max={10000}
-              step="any"
-              required
-              value={monthly}
-              onChange={(e) => setMonthly(e.target.value)}
-              {...invalid("monthlyPerPerson")}
-            />
-            <span>Per person / mo</span>
+        <div className="stp-row">
+          <div className="stp-field">
+            <label htmlFor="families">Families a year</label>
+            <select className="stp-input" id="families" name="families" required defaultValue={str("families", "51-250")} {...invalid("families")}>
+              {STIPEND_FAMILIES.map((f) => (
+                <option key={f} value={f}>
+                  {f.replace("-", "–")}
+                </option>
+              ))}
+            </select>
+            {fieldError("families")}
           </div>
-          {fieldError("monthlyPerPerson")}
+          <div className="stp-field">
+            <label htmlFor="state">Where you teach</label>
+            <select className="stp-input" id="state" name="state" required defaultValue={str("state", "Nationwide")} {...invalid("state")}>
+              {STIPEND_STATES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            {fieldError("state")}
+          </div>
         </div>
-        <div className="stp-summary" aria-live="polite">
-          <span className="stp-mono">Estimated monthly total</span>
-          <strong>{usd(estimateMonthlyTotal(teamSize, perPerson))}</strong>
-        </div>
-        <p className="stp-hint">An estimate from the middle of your team-size band. You only fund what people are given.</p>
+        <p className="stp-hint">What a scholarship covers is set by the law and by each scholarship organization. We check it for you.</p>
         <div className="stp-form-actions">
           <button type="button" className="stp-btn stp-btn--ghost" onClick={() => setStep(1)} disabled={pending}>
             Back
@@ -178,7 +155,7 @@ function FormBody({ state, formAction, pending }: { state: Exclude<StipendSignup
         </div>
       </div>
 
-      <p className="stp-legal">By joining you agree to be contacted about Stipend at the email above. No card needed.</p>
+      <p className="stp-legal">By joining you agree to be contacted about Stipend at the email above. Joining is free.</p>
     </form>
   );
 }
@@ -200,28 +177,30 @@ function Done({ state }: { state: Extract<StipendSignupState, { status: "done" }
       </p>
       <h2>Thank you, {first}.</h2>
       <p className="stp-formcard__sub" style={{ marginBottom: 0 }}>
-        {s.company} is on the Stipend waitlist. We onboard teams in the order they joined and will write to {s.email} when it&apos;s your turn.
+        {s.company} is on the Stipend waitlist. We bring businesses on in the order they joined and will write to {s.email} when it&apos;s your turn.
       </p>
       <dl className="stp-receipt">
         <div>
-          <dt>Company</dt>
+          <dt>Business</dt>
           <dd>{s.company}</dd>
         </div>
+        {s.website ? (
+          <div>
+            <dt>Website</dt>
+            <dd>{s.website.replace(/^https?:\/\//, "")}</dd>
+          </div>
+        ) : null}
         <div>
-          <dt>Team size</dt>
-          <dd>{s.teamSize} people</dd>
+          <dt>Sells</dt>
+          <dd>{s.offerings.map((o) => OFFERING_LABEL[o]).join(", ")}</dd>
         </div>
         <div>
-          <dt>Allowances</dt>
-          <dd>{s.allowances.map((a) => ALLOWANCE_LABEL[a]).join(", ")}</dd>
+          <dt>Size</dt>
+          <dd>{familiesLabel(s.families)}</dd>
         </div>
         <div>
-          <dt>Per person</dt>
-          <dd>{usd(s.monthlyPerPerson, s.monthlyPerPerson % 1 ? 2 : 0)} / month</dd>
-        </div>
-        <div>
-          <dt>Estimated monthly total</dt>
-          <dd>{usd(estimateMonthlyTotal(s.teamSize, s.monthlyPerPerson))}</dd>
+          <dt>Where</dt>
+          <dd>{s.state}</dd>
         </div>
       </dl>
       <Link href="/stipend" className="stp-btn stp-btn--dark">

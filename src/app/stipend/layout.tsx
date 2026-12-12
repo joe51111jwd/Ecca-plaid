@@ -6,14 +6,15 @@ import "@fontsource-variable/geist-mono";
 import "./stipend.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
+import { StipendMotion } from "@/components/stipend/motion";
 
 export const metadata: Metadata = {
   title: {
-    default: "Stipend — Allowances for teams who care",
+    default: "Stipend — Free money for education, at your checkout",
     template: "%s · Stipend",
   },
   description:
-    "Stipend runs home office, learning, wellness and travel allowances on one card, with every amount scheduled, checked against policy and settled on the day it is due.",
+    "Stipend lets education businesses take federal ECCA scholarship dollars at checkout: families pay with the scholarship, and the scholarship organization pays you.",
   applicationName: "Stipend",
 };
 
@@ -23,5 +24,10 @@ export const viewport: Viewport = {
 
 /** The Stipend site: its own fonts, colours and chrome, separate from the Passport app. */
 export default function StipendLayout({ children }: { children: ReactNode }) {
-  return <div className="stp">{children}</div>;
+  return (
+    <div className="stp">
+      {children}
+      <StipendMotion />
+    </div>
+  );
 }

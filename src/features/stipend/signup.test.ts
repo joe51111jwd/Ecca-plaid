@@ -13,10 +13,10 @@ const valid = {
   email: "  Ada@Example.COM ",
   fullName: "Ada Lovelace",
   company: "Analytical Engines",
-  teamSize: "11-50",
-  country: "United Kingdom",
-  allowances: ["learning", "home_office", "learning"],
-  monthlyPerPerson: "150",
+  website: "analytical-engines.com",
+  offerings: ["tutoring", "online", "tutoring"],
+  families: "51-250",
+  state: "New York",
 };
 
 describe("parseStipendSignup", () => {
@@ -25,17 +25,23 @@ describe("parseStipendSignup", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.data.email).toBe("ada@example.com");
-    expect(r.data.allowances).toEqual(["learning", "home_office"]);
-    expect(r.data.monthlyPerPerson).toBe(150);
+    expect(r.data.offerings).toEqual(["tutoring", "online"]);
+    expect(r.data.website).toBe("https://analytical-engines.com");
+  });
+
+  it("treats a blank website as none", () => {
+    const r = parseStipendSignup(form({ ...valid, website: "  " }));
+    expect(r.ok && r.data.website).toBeUndefined();
   });
 
   it("reports every bad field at once", () => {
-    const r = parseStipendSignup(form({ ...valid, email: "ada@", allowances: [], monthlyPerPerson: "2" }));
+    const r = parseStipendSignup(form({ ...valid, email: "ada@", website: "not a site", offerings: [], state: "Atlantis" }));
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.fieldErrors.email).toMatch(/valid email/);
-    expect(r.fieldErrors.allowances).toBeDefined();
-    expect(r.fieldErrors.monthlyPerPerson).toBeDefined();
+    expect(r.fieldErrors.website).toMatch(/example\.com/);
+    expect(r.fieldErrors.offerings).toBeDefined();
+    expect(r.fieldErrors.state).toBeDefined();
   });
 });
 
@@ -48,7 +54,7 @@ describe("saveStipendSignup", () => {
     const a = await saveStipendSignup(first.data);
     expect(a).toMatchObject({ created: true, position: 1 });
 
-    const second = parseStipendSignup(form({ ...valid, company: "Engines Ltd", monthlyPerPerson: "200" }));
+    const second = parseStipendSignup(form({ ...valid, company: "Engines Ltd", families: "251-1000" }));
     if (!second.ok) throw new Error("expected valid");
     const b = await saveStipendSignup(second.data);
     expect(b).toEqual({ id: a.id, created: false, position: 1 });
@@ -60,6 +66,6 @@ describe("saveStipendSignup", () => {
     const rows = await (await getDb()).select().from(schema.stipendSignups);
     const ada = rows.find((r) => r.email === "ada@example.com");
     expect(rows).toHaveLength(2);
-    expect(ada).toMatchObject({ company: "Engines Ltd", monthlyPerPersonCents: 20000 });
+    expect(ada).toMatchObject({ company: "Engines Ltd", families: "251-1000", state: "New York" });
   });
 });

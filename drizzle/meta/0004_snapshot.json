@@ -1,5 +1,5 @@
 {
-  "id": "8c26ebec-e59f-4c48-8709-4e82cb2ed104",
+  "id": "6184367b-0565-49a4-972e-2027f6f6f6ae",
   "prevId": "84c46839-d061-4160-9d9c-4ff8dc69a5b7",
   "version": "7",
   "dialect": "postgresql",
@@ -11560,28 +11560,28 @@
           "primaryKey": false,
           "notNull": true
         },
-        "team_size": {
-          "name": "team_size",
+        "website": {
+          "name": "website",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
-        "country": {
-          "name": "country",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "allowances": {
-          "name": "allowances",
+        "offerings": {
+          "name": "offerings",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
         },
-        "monthly_per_person_cents": {
-          "name": "monthly_per_person_cents",
-          "type": "bigint",
+        "families": {
+          "name": "families",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },

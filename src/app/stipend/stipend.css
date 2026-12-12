@@ -305,117 +305,170 @@
   color: var(--stp-on-dark);
   isolation: isolate;
   text-align: center;
+  min-height: max(100svh, 760px);
+  display: flex;
+  flex-direction: column;
 }
 
 .stp-hero__art {
   position: absolute;
   inset: 0;
   z-index: -2;
+  animation: stp-bloom-in 3.2s cubic-bezier(0.2, 0.7, 0.1, 1) both;
 }
 
-/* Keeps the headline on black: the bloom rises from below and fades out before the type. */
+@keyframes stp-bloom-in {
+  from {
+    opacity: 0;
+    transform: scale(1.18) translateY(6%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Keeps the nav and kicker on black and seats the bloom: it rises from below, behind the headline. */
 .stp-hero__veil {
   position: absolute;
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(180deg, var(--stp-black) 0%, rgba(10, 9, 9, 0.92) 34%, rgba(10, 9, 9, 0.35) 56%, rgba(10, 9, 9, 0) 72%),
-    linear-gradient(0deg, var(--stp-black) 0%, rgba(10, 9, 9, 0) 12%);
+    linear-gradient(180deg, var(--stp-black) 0%, rgba(10, 9, 9, 0.7) 18%, rgba(10, 9, 9, 0) 46%),
+    radial-gradient(60% 34% at 50% 50%, rgba(10, 9, 9, 0.34), rgba(10, 9, 9, 0) 100%),
+    linear-gradient(0deg, rgba(10, 9, 9, 0.85) 0%, rgba(10, 9, 9, 0) 16%);
 }
 
 .stp-hero__inner {
-  padding-top: 164px;
+  flex: 1;
+  padding-top: 132px;
+  padding-bottom: 120px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
 }
 
-.stp-hero h1 {
-  font-size: clamp(60px, 9.4vw, 140px);
-  margin: 0 0 28px;
+.stp-hero__title {
+  font-size: clamp(92px, 15.5vw, 252px);
+  line-height: 0.86;
+  letter-spacing: -0.04em;
+  margin: 26px 0 0;
+  text-shadow: 0 0 80px rgba(10, 9, 9, 0.35);
+}
+
+.stp-hero__title em {
+  padding-right: 0.06em;
+}
+
+.stp-hero__sub {
+  font-family: var(--stp-serif);
+  font-style: italic;
+  font-size: clamp(24px, 2.6vw, 38px);
+  line-height: 1.15;
+  margin: 18px 0 22px;
+  color: rgba(246, 243, 238, 0.92);
 }
 
 .stp-hero__lede {
-  max-width: 560px;
-  font-size: 19px;
+  max-width: 580px;
+  font-size: 18px;
   line-height: 1.55;
-  color: rgba(246, 243, 238, 0.78);
-  margin: 0 0 36px;
+  color: rgba(246, 243, 238, 0.82);
+  margin: 0 0 32px;
+  text-shadow: 0 1px 24px rgba(10, 9, 9, 0.6);
 }
 
 .stp-hero__fine {
   margin: 14px 0 0;
-  color: rgba(246, 243, 238, 0.55);
-}
-
-/* The card rests on the bloom, like a product on a studio surface. */
-.stp-hero__stage {
-  position: relative;
-  height: clamp(380px, 44vw, 560px);
-  width: 100%;
-}
-
-.stp-card {
-  position: absolute;
-  left: 50%;
-  bottom: 24%;
-  width: min(380px, 78vw);
-  aspect-ratio: 1.586;
-  border-radius: 18px;
-  padding: 22px 24px;
-  color: var(--stp-on-dark);
-  text-align: left;
-  background:
-    linear-gradient(150deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0) 38%),
-    linear-gradient(160deg, #1b1919 0%, #0b0a0a 100%);
-  border: 1px solid rgba(246, 243, 238, 0.14);
-  box-shadow:
-    0 60px 120px -30px rgba(0, 0, 0, 0.9),
-    0 30px 60px -20px rgba(120, 10, 60, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  transform: translateX(-50%) perspective(1200px) rotateX(18deg) rotateZ(-4deg);
-  animation: stp-float 8s ease-in-out infinite;
-}
-
-.stp-card__row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.stp-card__chip {
-  width: 38px;
-  height: 28px;
-  border-radius: 6px;
-  background: linear-gradient(135deg, #e6d6ae, #a8946a);
-  opacity: 0.9;
-}
-
-.stp-card__rule {
-  height: 1px;
-  background: var(--stp-orange);
-  opacity: 0.8;
-}
-
-@keyframes stp-float {
-  0%,
-  100% {
-    transform: translateX(-50%) perspective(1200px) rotateX(18deg) rotateZ(-4deg) translateY(0);
-  }
-  50% {
-    transform: translateX(-50%) perspective(1200px) rotateX(16deg) rotateZ(-3deg) translateY(-10px);
-  }
-}
-
-.stp-hero__caption {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 28px;
   color: rgba(246, 243, 238, 0.62);
+}
+
+/* Entrance: words rise out of a mask; everything else fades up after them. */
+.stp-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  /* Room for descenders and the italic overhang, given back so the line box does not grow. */
+  padding: 0.04em 0.08em 0.2em;
+  margin: -0.04em -0.08em -0.2em;
+}
+
+.stp-mask > * {
+  display: inline-block;
+  animation: stp-mask-up 1.5s cubic-bezier(0.16, 0.84, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes stp-mask-up {
+  from {
+    transform: translateY(108%) rotate(5deg);
+    filter: blur(10px);
+  }
+  to {
+    transform: none;
+    filter: none;
+  }
+}
+
+.stp-in {
+  animation: stp-rise 1.2s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes stp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* What the scholarships cover, drifting along the foot of the hero. */
+.stp-marquee {
+  position: relative;
+  border-top: 1px solid var(--stp-dark-line);
+  padding: 18px 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+
+.stp-marquee__track {
+  display: flex;
+  width: max-content;
+  animation: stp-marquee 48s linear infinite;
+}
+
+.stp-marquee__track > span {
+  display: flex;
+}
+
+.stp-marquee__track .stp-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 28px;
+  padding-right: 28px;
+  color: rgba(246, 243, 238, 0.7);
+  white-space: nowrap;
+}
+
+.stp-marquee__track i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--stp-orange);
+}
+
+@keyframes stp-marquee {
+  to {
+    transform: translateX(-50%);
+  }
 }
 
 /* Email capture: one pill, input and button. */
@@ -585,29 +638,19 @@
   pointer-events: none;
 }
 
-.stp-tile__amount {
+.stp-tile__word {
   z-index: 1;
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 18px;
+  bottom: 22px;
   color: #fff;
   font-family: var(--stp-serif);
-  font-size: 40px;
+  font-style: italic;
+  font-size: 44px;
   line-height: 1;
   letter-spacing: -0.02em;
-  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.4);
-}
-
-.stp-tile__amount small {
-  display: block;
-  font-family: var(--stp-mono);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  margin-top: 8px;
-  opacity: 0.85;
-  text-shadow: none;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.45);
 }
 
 .stp-tile__body {
@@ -787,17 +830,17 @@
   background: currentColor;
 }
 
-.stp-pill--settled {
+.stp-pill--paid {
   color: #f6f3ee;
   background: rgba(246, 243, 238, 0.1);
 }
 
-.stp-pill--scheduled {
+.stp-pill--verified {
   color: #b9b3a9;
   background: rgba(246, 243, 238, 0.05);
 }
 
-.stp-pill--review {
+.stp-pill--checking {
   color: #ff8a52;
   background: rgba(255, 90, 20, 0.12);
 }
@@ -1389,12 +1432,279 @@ select.stp-input {
 /* ---------------------------------------------------------------------------------------- motion */
 
 @media (prefers-reduced-motion: reduce) {
-  .stp-card {
+  .stp-hero__art,
+  .stp-in,
+  .stp-mask > *,
+  .stp-marquee__track {
     animation: none;
   }
   .stp-btn,
   .stp-arrow__shaft,
   .stp-arrow__head {
     transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------- checkout demo */
+
+/* A dark stage with a bloom under it, the checkout resting on top: the product shot for "How it works". */
+.stp-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  max-width: 1080px;
+  margin: 0 auto 40px;
+  padding: clamp(56px, 8vw, 96px) 20px;
+  border-radius: 28px;
+  background: var(--stp-black);
+  display: flex;
+  justify-content: center;
+}
+
+.stp-stage__art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.stp-checkout {
+  --loop: 9s;
+  width: min(400px, 100%);
+  padding: 22px 22px 16px;
+  border-radius: 18px;
+  background: var(--stp-paper);
+  color: var(--stp-ink);
+  text-align: left;
+  box-shadow:
+    0 50px 100px -30px rgba(0, 0, 0, 0.8),
+    0 30px 60px -30px rgba(224, 23, 127, 0.5),
+    inset 0 1px 0 #fff;
+}
+
+.stp-checkout__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-bottom: 14px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--stp-line);
+  color: var(--stp-muted);
+}
+
+.stp-checkout__brand {
+  font-family: var(--stp-serif);
+  font-size: 22px;
+  color: var(--stp-ink);
+}
+
+.stp-checkout__line {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  font-size: 15px;
+}
+
+.stp-checkout__line small {
+  display: block;
+  color: var(--stp-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.stp-checkout__check,
+.stp-checkout__grant {
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+}
+
+.stp-checkout__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 11px var(--stp-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #1f7a4d;
+  animation: stp-co-check var(--loop) cubic-bezier(0.2, 0.7, 0.1, 1) infinite;
+}
+
+.stp-checkout__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 4px rgba(31, 122, 77, 0.15);
+}
+
+.stp-checkout__grant {
+  color: var(--stp-orange);
+  animation: stp-co-grant var(--loop) cubic-bezier(0.2, 0.7, 0.1, 1) infinite;
+}
+
+.stp-checkout__grant small {
+  color: rgba(255, 90, 20, 0.75);
+}
+
+.stp-checkout__total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-top: 1px solid var(--stp-line);
+  padding: 14px 0 16px;
+  font-weight: 500;
+}
+
+.stp-checkout__swap {
+  display: grid;
+  font-family: var(--stp-serif);
+  font-size: 28px;
+  font-weight: 400;
+  text-align: right;
+}
+
+.stp-checkout__swap > span,
+.stp-checkout__btn > span {
+  grid-area: 1 / 1;
+}
+
+.stp-checkout__swap > span:first-child {
+  animation: stp-co-a var(--loop) infinite;
+}
+
+.stp-checkout__swap > span:last-child {
+  animation: stp-co-paid var(--loop) infinite;
+}
+
+.stp-checkout__btn {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  border-radius: 12px;
+  font: 500 15px var(--stp-sans);
+  color: #fff;
+  background: var(--stp-orange);
+  animation: stp-co-btn var(--loop) cubic-bezier(0.2, 0.7, 0.1, 1) infinite;
+}
+
+.stp-checkout__btn > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stp-checkout__btn-a {
+  animation: stp-co-a var(--loop) infinite;
+}
+
+.stp-checkout__btn-b {
+  animation: stp-co-b var(--loop) infinite;
+}
+
+.stp-checkout__btn-c {
+  animation: stp-co-paid var(--loop) infinite;
+}
+
+.stp-checkout__fine {
+  margin: 12px 0 0;
+  text-align: center;
+  font: 400 10px var(--stp-mono);
+  letter-spacing: 0.08em;
+  color: var(--stp-muted);
+}
+
+/* One loop: the button is pressed, the family is checked, the scholarship comes off the total, paid. */
+@keyframes stp-co-btn {
+  0%, 18% { transform: none; background: var(--stp-orange); }
+  21% { transform: scale(0.96); background: var(--stp-orange); }
+  25%, 47% { transform: none; background: var(--stp-orange); }
+  51%, 92% { transform: none; background: var(--stp-ink); }
+  97%, 100% { transform: none; background: var(--stp-orange); }
+}
+
+@keyframes stp-co-a {
+  0%, 21% { opacity: 1; transform: none; }
+  24%, 95% { opacity: 0; transform: translateY(-6px); }
+  98%, 100% { opacity: 1; transform: none; }
+}
+
+@keyframes stp-co-b {
+  0%, 22% { opacity: 0; transform: translateY(6px); }
+  25%, 46% { opacity: 1; transform: none; }
+  49%, 100% { opacity: 0; transform: translateY(-6px); }
+}
+
+@keyframes stp-co-paid {
+  0%, 48% { opacity: 0; transform: translateY(6px); }
+  52%, 92% { opacity: 1; transform: none; }
+  96%, 100% { opacity: 0; transform: none; }
+}
+
+@keyframes stp-co-check {
+  0%, 34% { max-height: 0; opacity: 0; padding: 0; }
+  39%, 92% { max-height: 40px; opacity: 1; padding: 4px 0 8px; }
+  97%, 100% { max-height: 0; opacity: 0; padding: 0; }
+}
+
+@keyframes stp-co-grant {
+  0%, 42% { max-height: 0; opacity: 0; padding: 0; }
+  48%, 92% { max-height: 64px; opacity: 1; padding: 12px 0; }
+  97%, 100% { max-height: 0; opacity: 0; padding: 0; }
+}
+
+/* ---------------------------------------------------------------------------------------- scroll reveals */
+
+/* Only once the motion script has run (and the person has not asked for less motion) is anything hidden. */
+.stp-motion [data-reveal] {
+  opacity: 0;
+  transform: translateY(36px);
+  filter: blur(6px);
+  transition:
+    opacity 0.9s ease,
+    transform 1.2s cubic-bezier(0.2, 0.7, 0.1, 1),
+    filter 0.9s ease;
+  transition-delay: var(--d, 0ms);
+}
+
+.stp-motion [data-reveal][data-in] {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+
+.stp-optional {
+  margin-left: 6px;
+  font: 400 10px var(--stp-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--stp-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stp-checkout__btn,
+  .stp-checkout__btn > span,
+  .stp-checkout__swap > span,
+  .stp-checkout__check,
+  .stp-checkout__grant {
+    animation: none;
+  }
+  /* The finished state, still. */
+  .stp-checkout__btn {
+    background: var(--stp-ink);
+  }
+  .stp-checkout__btn-a,
+  .stp-checkout__btn-b,
+  .stp-checkout__swap > span:first-child {
+    opacity: 0;
+  }
+  .stp-checkout__check {
+    max-height: 40px;
+    opacity: 1;
+    padding: 4px 0 8px;
+  }
+  .stp-checkout__grant {
+    max-height: 64px;
+    opacity: 1;
   }
 }

@@ -14,6 +14,10 @@ export interface BloomProps {
   animate?: boolean;
   /** Where in time the still frame (and the animation) starts. */
   time?: number;
+  /** How fast the petals move, 1 being the slow default. */
+  speed?: number;
+  /** How far the bloom leans toward the pointer, as a fraction of the box (0 to switch it off). */
+  follow?: number;
   className?: string;
 }
 
@@ -23,7 +27,7 @@ const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) 
  * A canvas that fills its positioned parent with the Stipend bloom. Decorative: hidden from assistive tech.
  * Renders below device resolution (the field is soft; grain hides the upscale) and pauses when off screen.
  */
-export function Bloom({ seed = 3, seat = [0.7, 0.5], size = 0.6, animate = true, time = 10, className }: BloomProps) {
+export function Bloom({ seed = 3, seat = [0.7, 0.5], size = 0.6, animate = true, time = 10, speed = 1, follow = 0, className }: BloomProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [sx, sy] = seat;
 
@@ -69,8 +73,9 @@ export function Bloom({ seed = 3, seat = [0.7, 0.5], size = 0.6, animate = true,
     const u = (n: string) => gl.getUniformLocation(program, n);
     const uRes = u("uRes");
     const uTime = u("uTime");
+    const uSeat = u("uSeat");
     gl.uniform1f(u("uSeed"), seed);
-    gl.uniform2f(u("uSeat"), sx, sy);
+    gl.uniform2f(uSeat, sx, sy);
     gl.uniform1f(u("uSize"), size);
     gl.uniform3fv(u("uPal"), new Float32Array(BLOOM_PALETTE.flatMap(hex)));
     gl.uniform3fv(u("uAccent"), new Float32Array(hex(BLOOM_ACCENT)));
@@ -81,6 +86,12 @@ export function Bloom({ seed = 3, seat = [0.7, 0.5], size = 0.6, animate = true,
     let visible = true;
     let start = performance.now();
     let elapsed = time;
+    // Pointer lean: the target offset follows the pointer, the drawn offset eases toward it each frame.
+    const lean = { x: 0, y: 0, tx: 0, ty: 0 };
+    const onPointer = (e: PointerEvent) => {
+      lean.tx = (e.clientX / window.innerWidth - 0.5) * follow;
+      lean.ty = -(e.clientY / window.innerHeight - 0.5) * follow;
+    };
 
     const resize = () => {
       const scale = Math.min(window.devicePixelRatio || 1, 2) * 0.6;
@@ -101,7 +112,12 @@ export function Bloom({ seed = 3, seat = [0.7, 0.5], size = 0.6, animate = true,
     const frame = (now: number) => {
       raf = 0;
       if (!visible) return;
-      elapsed = time + (now - start) / 1000;
+      elapsed = time + ((now - start) / 1000) * speed;
+      if (follow) {
+        lean.x += (lean.tx - lean.x) * 0.04;
+        lean.y += (lean.ty - lean.y) * 0.04;
+        gl.uniform2f(uSeat, sx + lean.x, sy + lean.y);
+      }
       draw(elapsed);
       if (moving) raf = requestAnimationFrame(frame);
     };
@@ -118,21 +134,23 @@ export function Bloom({ seed = 3, seat = [0.7, 0.5], size = 0.6, animate = true,
     const io = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       if (visible && moving && !raf) {
-        start = performance.now() - (elapsed - time) * 1000;
+        start = performance.now() - ((elapsed - time) * 1000) / speed;
         raf = requestAnimationFrame(frame);
       }
     });
     io.observe(canvas);
     if (moving) raf = requestAnimationFrame(frame);
+    if (moving && follow) window.addEventListener("pointermove", onPointer, { passive: true });
 
     return () => {
+      window.removeEventListener("pointermove", onPointer);
       cancelAnimationFrame(raf);
       ro.disconnect();
       io.disconnect();
       gl.deleteBuffer(buf);
       gl.deleteProgram(program);
     };
-  }, [seed, sx, sy, size, animate, time]);
+  }, [seed, sx, sy, size, animate, time, speed, follow]);
 
   return <canvas ref={ref} className={className ? `stp-bloom-canvas ${className}` : "stp-bloom-canvas"} aria-hidden="true" />;
 }
