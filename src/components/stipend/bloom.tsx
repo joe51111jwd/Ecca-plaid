@@ -18,6 +18,10 @@ export interface BloomProps {
   speed?: number;
   /** How far the bloom leans toward the pointer, as a fraction of the box (0 to switch it off). */
   follow?: number;
+  /** A different fragment shader to draw with the same uniforms (default: the bloom). */
+  fragment?: string;
+  /** Canvas pixels per CSS pixel, before the device ratio (default 0.6: the bloom is soft). */
+  resolution?: number;
   className?: string;
 }
 
@@ -27,7 +31,7 @@ const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) 
  * A canvas that fills its positioned parent with the Stipend bloom. Decorative: hidden from assistive tech.
  * Renders below device resolution (the field is soft; grain hides the upscale) and pauses when off screen.
  */
-export function Bloom({ seed = 3, seat = [0.7, 0.5], size = 0.6, animate = true, time = 10, speed = 1, follow = 0, className }: BloomProps) {
+export function Bloom({ seed = 3, seat = [0.7, 0.5], size = 0.6, animate = true, time = 10, speed = 1, follow = 0, fragment = BLOOM_FRAGMENT, resolution = 0.6, className }: BloomProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [sx, sy] = seat;
 
@@ -55,7 +59,7 @@ export function Bloom({ seed = 3, seat = [0.7, 0.5], size = 0.6, animate = true,
     try {
       program = gl.createProgram()!;
       gl.attachShader(program, compile(gl.VERTEX_SHADER, BLOOM_VERTEX));
-      gl.attachShader(program, compile(gl.FRAGMENT_SHADER, BLOOM_FRAGMENT));
+      gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragment));
       gl.linkProgram(program);
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error("link");
     } catch {
@@ -94,7 +98,7 @@ export function Bloom({ seed = 3, seat = [0.7, 0.5], size = 0.6, animate = true,
     };
 
     const resize = () => {
-      const scale = Math.min(window.devicePixelRatio || 1, 2) * 0.6;
+      const scale = Math.min(window.devicePixelRatio || 1, 2) * resolution;
       const w = Math.max(1, Math.round(canvas.clientWidth * scale));
       const h = Math.max(1, Math.round(canvas.clientHeight * scale));
       if (canvas.width !== w || canvas.height !== h) {
@@ -150,7 +154,7 @@ export function Bloom({ seed = 3, seat = [0.7, 0.5], size = 0.6, animate = true,
       gl.deleteBuffer(buf);
       gl.deleteProgram(program);
     };
-  }, [seed, sx, sy, size, animate, time, speed, follow]);
+  }, [seed, sx, sy, size, animate, time, speed, follow, fragment, resolution]);
 
   return <canvas ref={ref} className={className ? `stp-bloom-canvas ${className}` : "stp-bloom-canvas"} aria-hidden="true" />;
 }

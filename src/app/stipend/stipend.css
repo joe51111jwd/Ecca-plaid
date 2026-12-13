@@ -1708,3 +1708,123 @@ select.stp-input {
     opacity: 1;
   }
 }
+
+/* ---------------------------------------------------------------------------------------- gradient studies */
+
+.stp-lab {
+  background: var(--stp-black);
+  color: var(--stp-on-dark);
+  text-align: center;
+}
+
+.stp-lab__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding: 72px var(--stp-gutter) 64px;
+}
+
+.stp-lab__head .stp-label,
+.stp-lab__study .stp-label,
+.stp-lab__foot .stp-label {
+  color: var(--stp-on-dark-muted);
+}
+
+.stp-lab__title {
+  font-size: clamp(56px, 8vw, 112px);
+  margin: 0;
+}
+
+.stp-lab__lede {
+  max-width: 520px;
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.55;
+  color: rgba(246, 243, 238, 0.78);
+}
+
+.stp-lab__study {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: min(92svh, 880px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top: 1px solid var(--stp-dark-line);
+}
+
+.stp-lab__art {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+.stp-lab__veil {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse 60% 45% at 50% 50%, rgba(10, 9, 9, 0.28), transparent 70%);
+  pointer-events: none;
+}
+
+.stp-lab__inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 96px var(--stp-gutter);
+}
+
+.stp-lab__inner .stp-label {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--stp-dark-line);
+  background: rgba(10, 9, 9, 0.45);
+  color: var(--stp-on-dark);
+}
+
+.stp-lab__word {
+  font-size: clamp(72px, 12vw, 190px);
+  line-height: 0.88;
+  letter-spacing: -0.04em;
+  margin: 0;
+  text-shadow: 0 0 80px rgba(10, 9, 9, 0.35);
+}
+
+.stp-lab__note {
+  max-width: 460px;
+  margin: 0;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: rgba(10, 9, 9, 0.5);
+  backdrop-filter: blur(12px);
+  font-size: 15px;
+  line-height: 1.5;
+  color: rgba(246, 243, 238, 0.88);
+}
+
+.stp-lab__foot {
+  padding: 56px var(--stp-gutter) 72px;
+  border-top: 1px solid var(--stp-dark-line);
+}
+
+.stp-lab__study--paper {
+  color: var(--stp-ink);
+}
+
+.stp-lab__study--paper .stp-lab__veil {
+  background: radial-gradient(ellipse 60% 45% at 50% 50%, rgba(246, 243, 238, 0.35), transparent 70%);
+}
+
+.stp-lab__study--paper .stp-lab__word {
+  text-shadow: 0 0 60px rgba(246, 243, 238, 0.6);
+}
+
+.stp-lab__study--paper .stp-lab__inner .stp-label,
+.stp-lab__study--paper .stp-lab__note {
+  background: rgba(246, 243, 238, 0.72);
+  border-color: var(--stp-line);
+  color: var(--stp-ink);
+}

@@ -3,7 +3,8 @@
  * on black). One slow domain warp gives large petal folds; luminance, veins, fuzz and grain are layered on top.
  * Written for WebGL 1 (GLSL ES 1.0). Simplex noise by Ian McEwan / Ashima Arts (MIT).
  */
-export const BLOOM_FRAGMENT = `precision highp float;
+/** Uniforms and noise shared by the bloom and the gradient studies. */
+export const BLOOM_PRELUDE = `precision highp float;
 uniform vec2 uRes;
 uniform float uTime;
 uniform float uSeed;
@@ -33,9 +34,12 @@ float fbm(vec2 p){
   return s;
 }
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+`;
 
-void main(){
-  vec2 frag=gl_FragCoord.xy;
+/** The bloom as functions of a pixel (`bloomInk`, `bloomField`), so other shaders can transform it. */
+export const BLOOM_FIELD = `float bDist;
+/** The bloom at a pixel: rgb is the petal colour, a is the silhouette mask (0 on the ground). Sets bDist. */
+vec4 bloomInk(vec2 frag){
   vec2 uv=frag/uRes.y;
   vec2 seat=vec2(uSeat.x*uRes.x/uRes.y, uSeat.y);
   vec2 d=(uv-seat)/uSize;
@@ -77,11 +81,24 @@ void main(){
   vec3 blue=mix(uAccent,vec3(0.62,0.78,1.0),smoothstep(0.86,0.97,tipField));
   col=mix(col,blue,tip);
 
-  vec3 outc=mix(uPal[0],col,mask);
-  outc+=uPal[2]*0.07*(1.0-smoothstep(0.7,2.4,dist));
+  bDist=dist;
+  return vec4(col,mask);
+}
+/** The bloom as it is drawn: petals on the ground with a faint magenta halo, no grain. */
+vec3 bloomField(vec2 frag){
+  vec4 b=bloomInk(frag);
+  vec3 outc=mix(uPal[0],b.rgb,b.a);
+  return outc+uPal[2]*0.07*(1.0-smoothstep(0.7,2.4,bDist));
+}
+`;
+
+export const BLOOM_FRAGMENT = `${BLOOM_PRELUDE}
+${BLOOM_FIELD}
+void main(){
+  vec2 frag=gl_FragCoord.xy;
+  vec3 outc=bloomField(frag);
   float g=hash(frag+fract(uTime)*91.0)-0.5;
-  outc+=g*0.04;
-  gl_FragColor=vec4(outc,1.0);
+  gl_FragColor=vec4(outc+g*0.04,1.0);
 }`;
 
 export const BLOOM_VERTEX = "attribute vec2 a;void main(){gl_Position=vec4(a,0.0,1.0);}";
