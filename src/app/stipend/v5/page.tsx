@@ -16,10 +16,11 @@ export const metadata: Metadata = {
 };
 
 /**
- * When the page turns green: the frame where the phone's own green wash is under way (it grows out of the Confirm
- * button), and where that button is on the frame. The page wash takes over from there.
+ * When the page turns green: the phone's own green wash grows out of the Paid button from frame 240 and has nearly
+ * filled the screen by 244, so the page wash starts there, from the same button (its place on the frame), and reads
+ * as the green spilling out of the phone.
  */
-const PAID = { frame: 240, point: [0.5, 0.86] as [number, number] };
+const PAID = { frame: 244, point: [0.5, 0.8] as [number, number] };
 
 /**
  * Stipend v5: one thing on screen at a time. The type spins and lands on blue, bends into the promise, then the page
@@ -38,6 +39,7 @@ export default function StipendV5Page() {
         film={PHONE}
         pin={760}
         paid={PAID}
+        portraitFit={0.8}
         ground="dark"
         label="A family pays at checkout with their scholarship"
         front={
@@ -57,10 +59,10 @@ export default function StipendV5Page() {
         <p className="v5-big" data-from="198" data-to="232" data-fade="6">
           One tap.
         </p>
-        <p className="v5-big" data-from="240" data-to="258" data-fade="5">
+        <p className="v5-big" data-from="244" data-to="258" data-fade="5">
           They pay $0.00.
         </p>
-        <p className="v5-big" data-from="262" data-to="400">
+        <p className="v5-big" data-from="258" data-to="400">
           You’re paid
           <br />
           in full.

@@ -124,6 +124,20 @@
   text-wrap: balance;
 }
 
+/* Portrait screens: the device is narrower than the words, so the copy moves above it (the films leave room). */
+@media (max-aspect-ratio: 4/5) {
+  .v5-film-back > .v5-big,
+  .v5-film-front > .v5-cap {
+    align-self: start;
+    margin-top: clamp(52px, 8svh, 110px);
+    margin-bottom: 0;
+  }
+
+  .v5-big {
+    font-size: clamp(44px, 13vw, 132px);
+  }
+}
+
 /* ---- Statements: one per screen ---- */
 
 .v5-say {

@@ -16,6 +16,11 @@ export type FilmProps = {
   /** How much wider than the screen the frame is drawn on portrait screens (1 = fit the width). Default: cover. */
   portraitZoom?: number;
   /**
+   * On portrait screens, draw the frame this fraction of the screen height tall, resting on the bottom edge, which
+   * leaves the top of the screen for the copy. Ignored when portraitZoom applies.
+   */
+  portraitFit?: number;
+  /**
    * Copy beats: elements with data-from / data-to frame numbers, faded in and out as the film passes them.
    * `children` sit behind the device (and get cut off by it); `front` sits over it.
    */
@@ -37,7 +42,18 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
  * copy beats layered behind and in front of the device. The playhead eases toward the scroll position and
  * neighbouring frames cross-fade, so it stays smooth between frames and while frames are still arriving.
  */
-export function Film({ film, pin, paid, portraitZoom, children, front, label, className, ground }: FilmProps) {
+export function Film({
+  film,
+  pin,
+  paid,
+  portraitZoom,
+  portraitFit,
+  children,
+  front,
+  label,
+  className,
+  ground,
+}: FilmProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -62,21 +78,37 @@ export function Film({ film, pin, paid, portraitZoom, children, front, label, cl
     let wasPaid = "";
     let raf = 0;
 
-    // Portrait screens get the film's portrait cut when it has one (chosen once, at mount).
-    const src = film.portrait && window.innerWidth / window.innerHeight < 0.8 ? film.portrait : film;
-    const point = paid && (src === film ? paid.point : toPortrait(film, src, paid.point));
-    const zoom = src === film ? portraitZoom : undefined;
-    const n = src.count;
-    const frames: (HTMLImageElement | null)[] = new Array(n).fill(null);
+    // Portrait screens get the film's portrait cut when it has one (chosen at mount). If its first frame will not
+    // load (say the cut is not shipped yet), fall back to the landscape frames.
+    const cutFor = (cut: FilmSpec) => ({
+      src: cut,
+      point: paid && (cut === film ? paid.point : toPortrait(film, cut, paid.point)),
+      zoom: cut === film ? portraitZoom : undefined,
+    });
+    let { src, point, zoom } = cutFor(
+      film.portrait && window.innerWidth / window.innerHeight < 0.8 ? film.portrait : film,
+    );
+    let n = src.count;
+    let frames: (HTMLImageElement | null)[] = new Array(n).fill(null);
     let alive = true;
     let started = false;
 
     // Load coarse-to-fine so the whole film is scrubbable early and fills in.
-    const queue = loadOrder(n);
+    let queue = loadOrder(n);
+    let gen = 0; // bumped on fallback, so late answers for the old cut are dropped
     let inFlight = 0;
+    const fallBack = () => {
+      ({ src, point, zoom } = cutFor(film));
+      n = src.count;
+      frames = new Array(n).fill(null);
+      queue = loadOrder(n);
+      gen++;
+      dirty = true;
+    };
     const pump = () => {
       while (alive && inFlight < 6 && queue.length) {
         const i = queue.shift()!;
+        const g = gen;
         const img = new Image();
         img.decoding = "async";
         inFlight++;
@@ -85,12 +117,15 @@ export function Film({ film, pin, paid, portraitZoom, children, front, label, cl
         img.decode().then(
           () => {
             inFlight--;
-            frames[i] = img;
-            dirty = true;
+            if (g === gen) {
+              frames[i] = img;
+              dirty = true;
+            }
             pump();
           },
           () => {
             inFlight--;
+            if (g === gen && i === 0 && src !== film) fallBack();
             pump();
           },
         );
@@ -131,7 +166,13 @@ export function Film({ film, pin, paid, portraitZoom, children, front, label, cl
 
     // Where the frame lands on screen.
     const fit = () => {
-      const portrait = W < H;
+      // Same test as the CSS (max-aspect-ratio: 4/5) that moves the copy to the top.
+      const portrait = W / H < 0.8;
+      if (portrait && !zoom && portraitFit) {
+        const h = H * portraitFit;
+        const w = (h * src.width) / src.height;
+        return { x: (W - w) / 2, y: H - h, w, h };
+      }
       const s = portrait && zoom ? (W / src.width) * zoom : Math.max(W / src.width, H / src.height);
       const w = src.width * s;
       const h = src.height * s;
@@ -223,7 +264,7 @@ export function Film({ film, pin, paid, portraitZoom, children, front, label, cl
       seen.disconnect();
       ro.disconnect();
     };
-  }, [film, paid, portraitZoom]);
+  }, [film, paid, portraitZoom, portraitFit]);
 
   return (
     <section
