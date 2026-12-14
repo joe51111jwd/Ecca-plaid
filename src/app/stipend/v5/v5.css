@@ -1,0 +1,361 @@
+/*
+ * Stipend v5. The hero sits on a bright blue that turns pitch black as the phone rises; the page flashes green the
+ * moment the family taps Confirm, and is black again for the business side. One display face (Schibsted Grotesk),
+ * one thing on screen at a time. The colour tuner (_theme/ColorTuner.tsx) can override the five colours below.
+ */
+
+.v5 {
+  --v5-blue: #2164ff;
+  --v5-black: #000000;
+  --v5-green: #91fc53;
+  --v5-light: #ffffff;
+  --v5-dark: #000000;
+  /* 0 = blue, 1 = black; driven by scroll (_theme/Ground.tsx). */
+  --v5-t: 0;
+  --v5-bg: color-mix(in oklab, var(--v5-black) calc(var(--v5-t) * 100%), var(--v5-blue));
+  --v5-fg: var(--v5-light);
+  --v5-sans: "Schibsted Grotesk Variable", "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  background: var(--v5-bg);
+  color: var(--v5-fg);
+  font-family: var(--v5-sans);
+  transition: color 0.4s ease;
+  overflow-x: clip;
+}
+
+.v5[data-paid="on"] {
+  --v5-fg: var(--v5-dark);
+}
+
+/* The hero follows the page ground (its knock-out shapes are filled with it too). */
+.v5 .v5h {
+  --hero-ground: var(--v5-bg);
+  --hero-ink: var(--v5-light);
+}
+
+/* The green: grows out of the tap, fast, and covers the whole screen until the phone scrolls away. */
+.v5-wash {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: var(--v5-green);
+  clip-path: circle(0px at var(--wash-x, 50%) var(--wash-y, 80%));
+  transition:
+    clip-path 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.5s ease;
+  pointer-events: none;
+}
+
+.v5[data-paid] .v5-wash {
+  clip-path: circle(150vmax at var(--wash-x, 50%) var(--wash-y, 80%));
+}
+
+.v5[data-paid="past"] .v5-wash {
+  opacity: 0;
+}
+
+.v5 > :not(.v5-wash):not(.v5-tuner) {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- Films ---- */
+
+.v5-film {
+  height: calc(100svh + var(--film-pin));
+}
+
+.v5-film-stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+}
+
+.v5-film-back,
+.v5-film-front {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.v5-film-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.v5-film-back > *,
+.v5-film-front > * {
+  grid-area: 1 / 1;
+  margin: 0;
+  opacity: 0;
+  visibility: hidden;
+  will-change: opacity, transform;
+}
+
+/* Copy behind the device: huge, and the device cuts through it. */
+.v5-big {
+  max-width: 96vw;
+  font-size: clamp(64px, 12.5vw, 250px);
+  font-weight: 900;
+  line-height: 0.9;
+  letter-spacing: -0.045em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* Copy in front of the device: one line, low on the screen. */
+.v5-cap {
+  align-self: end;
+  margin-bottom: clamp(28px, 7svh, 72px);
+  padding: 0 24px;
+  font-size: clamp(20px, 2.1vw, 34px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* ---- Statements: one per screen ---- */
+
+.v5-say {
+  min-height: 100svh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: clamp(20px, 3svh, 36px);
+  padding: 12svh 24px;
+  text-align: center;
+}
+
+.v5-say-big {
+  margin: 0;
+  font-size: clamp(56px, 11vw, 220px);
+  font-weight: 900;
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.v5-say-small {
+  margin: 0;
+  max-width: 28ch;
+  font-size: clamp(19px, 1.8vw, 28px);
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.v5-join {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60px;
+  padding: 0 34px;
+  border-radius: 999px;
+  background: var(--v5-green);
+  color: var(--v5-dark);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.v5-join:hover {
+  transform: scale(1.04);
+}
+
+.v5-join:active {
+  transform: scale(0.98);
+}
+
+.v5-foot {
+  display: flex;
+  justify-content: space-between;
+  padding: 28px clamp(20px, 4vw, 48px);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  opacity: 0.7;
+}
+
+/* ---- Colour tuner (testing only) ---- */
+
+.v5-tuner {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  color: #fff;
+  font-family: var(--v5-sans);
+  font-size: 14px;
+}
+
+.v5-tuner button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.v5-tuner-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(20, 20, 22, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+
+.v5-tuner-dots {
+  display: flex;
+}
+
+.v5-tuner-dots i {
+  width: 12px;
+  height: 12px;
+  margin-left: -3px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 1.5px rgba(20, 20, 22, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.v5-tuner-dots i:first-child {
+  margin-left: 0;
+}
+
+.v5-tuner-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.v5-tuner-panel {
+  width: 272px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  background: rgba(20, 20, 22, 0.9);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+}
+
+.v5-tuner-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 10px;
+  font-weight: 700;
+}
+
+.v5-tuner-note {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.v5-tuner-row {
+  display: grid;
+  grid-template-columns: 30px 1fr 84px;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+
+.v5-tuner-row input[type="color"] {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+
+.v5-tuner-row input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.v5-tuner-row input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: 7px;
+}
+
+.v5-tuner-label {
+  font-weight: 500;
+}
+
+.v5-tuner-hex {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font: 500 13px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: lowercase;
+}
+
+.v5-tuner-hex[aria-invalid="true"] {
+  border-color: #ff6b6b;
+}
+
+.v5-tuner-small {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.v5-tuner-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.v5-tuner-actions button {
+  flex: 1;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-weight: 600;
+}
+
+.v5-tuner-actions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.v5-tuner :focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v5-wash {
+    transition: none;
+  }
+}

@@ -1,0 +1,156 @@
+/*
+ * Stipend v5 hero: "Free money." font cycle and the line-bending morph to "For everyone.".
+ * The engine (engine.ts) switches layers with data attributes on .v5h-stage; nothing here animates on its own
+ * except the scroll hint.
+ */
+
+.v5h {
+  --hero-ground: #2164ff;
+  --hero-ink: #ffffff;
+  --hero-pin: 200vh;
+  position: relative;
+  height: calc(100svh + var(--hero-pin));
+  background: var(--hero-ground);
+}
+
+.v5h-stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  background: var(--hero-ground);
+  color: var(--hero-ink);
+}
+
+.v5h-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  font-family: "Schibsted Grotesk Variable", "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* The words: one line on landscape screens, stacked on portrait ones (keep in sync with STACK_QUERY). */
+.v5h-svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: block;
+  width: 84vw;
+  height: auto;
+  overflow: visible;
+  transform: translate(-50%, -50%);
+  fill: currentColor;
+}
+
+.v5h-svg[data-mode="stack"] {
+  display: none;
+  width: 86vw;
+}
+
+@media (max-aspect-ratio: 4/5) {
+  .v5h-svg[data-mode="line"] {
+    display: none;
+  }
+  .v5h-svg[data-mode="stack"] {
+    display: block;
+  }
+}
+
+/* Layers. Without JavaScript (or with reduced motion) only the final face shows. */
+.v5h-cycle,
+.v5h-every {
+  visibility: hidden;
+}
+
+.v5h-stage[data-cycle] .v5h-cycle {
+  visibility: visible;
+}
+
+.v5h-stage[data-cycle] .v5h-free {
+  visibility: hidden;
+}
+
+.v5h-stage[data-phase="every"] .v5h-free {
+  visibility: hidden;
+}
+
+.v5h-stage[data-phase="every"] .v5h-every {
+  visibility: visible;
+}
+
+.v5h-stage[data-phase="fade"] .v5h-free {
+  opacity: var(--hero-out, 1);
+}
+
+.v5h-stage[data-phase="fade"] .v5h-every {
+  visibility: visible;
+  opacity: var(--hero-in, 0);
+}
+
+.v5h-canvas {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.v5h-stage[data-phase="morph"] .v5h-canvas {
+  opacity: 1;
+}
+
+.v5h-stage[data-phase="morph"] .v5h-svg {
+  opacity: 0;
+}
+
+/* Scroll hint: a hairline at the foot of the screen with a short bright segment running down it. */
+.v5h-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 1px;
+  height: clamp(44px, 8svh, 72px);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--hero-ink) 16%, transparent);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+.v5h-hint > span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 40%;
+  background: var(--hero-ink);
+  opacity: 0.75;
+  transform: translateY(-100%);
+  animation: v5h-drip 2.6s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+}
+
+.v5h-stage[data-hint] .v5h-hint {
+  opacity: 1;
+  transition-delay: 0.5s;
+}
+
+@keyframes v5h-drip {
+  0% {
+    transform: translateY(-100%);
+  }
+  60%,
+  100% {
+    transform: translateY(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v5h-hint > span {
+    animation: none;
+    transform: none;
+    opacity: 0.4;
+  }
+}
