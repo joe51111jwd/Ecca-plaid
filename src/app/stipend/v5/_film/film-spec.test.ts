@@ -18,6 +18,15 @@ describe("loadOrder", () => {
   });
 });
 
+describe("PHONE", () => {
+  it("matches the display track and the frames on disk", async () => {
+    const { default: track } = await import("./phone-track.json");
+    expect(PHONE.count).toBe(track.frames);
+    expect(PHONE.width / PHONE.height).toBeCloseTo(track.w / track.h, 6);
+    expect(PHONE.portrait).toBeUndefined();
+  });
+});
+
 describe("frameUrl", () => {
   it("pads frame numbers to four digits", () => {
     expect(frameUrl(PHONE, 7)).toBe("/stipend/v5/phone/0007.webp");
@@ -26,7 +35,7 @@ describe("frameUrl", () => {
 
 describe("toPortrait", () => {
   it("keeps the centre and y, and spreads x by the width ratio", () => {
-    const cut = PHONE.portrait!;
+    const cut = { name: "phone-m", count: 320, width: 900, height: 1600, base: "/stipend/v5" };
     expect(toPortrait(PHONE, cut, [0.5, 0.8])).toEqual([0.5, 0.8]);
     const [x] = toPortrait(PHONE, cut, [0.6, 0.5]);
     // 16:9 against 9:16 -> 0.1 of the landscape width is 0.316 of the portrait width

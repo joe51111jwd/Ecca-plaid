@@ -101,3 +101,27 @@ FONTS: list[tuple[str, str, str]] = [
     ("workbench", "Workbench", "pixel"),
     ("doto-black", "Doto:wght@900", "pixel"),
 ]
+
+
+# --------------------------------------------------------------------------------------------------------------
+# The end font: the face "Free money." lands on and "For everyone." is drawn in. The colour tuner can switch between
+# these; the first is the default, and the only one whose outlines ship in the main hero bundle (hero-data.ts); the
+# others go to hero-finals.ts, which the runtime imports on demand. Ids must match FINAL_FONTS in _hero/fonts.ts.
+#
+# Each entry: (id, family, file under node_modules (SIL OFL, self-hosted @fontsource packages), variation axes,
+# all caps?, tracking in em). Set at natural proportions, as the browser would set them with those axes.
+
+FINAL_FACES: list[tuple[str, str, str, dict[str, float], bool, float]] = [
+    ("instrument", "Instrument Serif",
+     "@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2", {}, False, -0.02),
+    ("bodoni-italic", "Bodoni Moda",
+     "@fontsource-variable/bodoni-moda/files/bodoni-moda-latin-standard-italic.woff2", {"wght": 900, "opsz": 96}, False, 0.0),
+    ("bodoni-caps", "Bodoni Moda",
+     "@fontsource-variable/bodoni-moda/files/bodoni-moda-latin-standard-normal.woff2", {"wght": 800, "opsz": 96}, True, -0.01),
+    ("fraunces", "Fraunces",
+     "@fontsource-variable/fraunces/files/fraunces-latin-full-italic.woff2",
+     {"wght": 900, "opsz": 144, "SOFT": 100, "WONK": 1}, False, -0.02),
+    ("archivo-expanded", "Archivo",
+     "@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2", {"wght": 900, "wdth": 125}, True, -0.02),
+    ("anton", "Anton", "@fontsource/anton/files/anton-latin-400-normal.woff2", {}, True, 0.0),
+]

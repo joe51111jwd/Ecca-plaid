@@ -190,7 +190,7 @@ function wordsOf(index: number): { src: Source; inner: (w: Word, which: 0 | 1, i
       src: {
         a: { d: "", ...ba },
         b: { d: "", ...bb },
-        m: { ax0: ba.x0, ax1: ba.x1, ay1: ba.y1, bx0: bb.x0, bx1: bb.x1, by0: bb.y0, cap: bm[4] },
+        m: { ax0: ba.x0, ax1: ba.x1, ay0: ba.y0, ay1: ba.y1, bx0: bb.x0, bx1: bb.x1, by0: bb.y0, by1: bb.y1, cap: bm[4] },
       },
       inner: (_w, which) => painter(cells[which]),
     };

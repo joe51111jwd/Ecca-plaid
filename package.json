@@ -32,7 +32,6 @@
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource-variable/inter-tight": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
-    "@fontsource-variable/league-gothic": "^5.3.1",
     "@fontsource-variable/schibsted-grotesk": "^5.3.1",
     "@fontsource/eb-garamond": "^5.3.1",
     "@stripe/react-stripe-js": "^7.1.0",
@@ -52,6 +51,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/bodoni-moda": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
     "@playwright/test": "1.63.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22",

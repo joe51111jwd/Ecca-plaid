@@ -8,16 +8,20 @@
  *   data-t0         when the inline script ran (performance.now()), so the opening hold counts from the first paint
  *   data-phase      "free" | "morph" | "every" | "fade" (crossfade fallback: reduced motion or no WebGL)
  *   data-face       "outline" | "solid" | "outline-solid": how the final face is drawn
+ *   data-font       the end font the final face is drawn in (fonts.ts)
+ *   data-font-wait  another end font was chosen and its outlines are still loading: the final face stays hidden
+ *   data-first      "serif" | "sans": the end font's kind, so the pre-hydration first face is its opposite
  *   data-filled     "outline-solid" only: the outline has filled in
  *   data-hint       the scroll hint line is showing
  *
- * The warp and the face style come from prefs.ts and change live when the colour tuner sends an event; the tuner's
- * "Replay intro" scrolls to the top and plays the cycle again.
+ * The end font, the warp and the face style come from prefs.ts and change live when the colour tuner sends an event;
+ * the tuner's "Replay intro" scrolls to the top and plays the cycle again.
  */
 
-import { FINAL_EVERYONE, FINAL_FREE, type Geometry } from "./hero-data";
+import type { Geometry } from "./hero-data";
 import { buildSequence, CYCLE_MS, HOLD_MS, settle, startTimes } from "./cycle";
-import { FINAL_CAP, metricsOf, place, STACK_QUERY, VIEWBOX, type Mode, type Place } from "./layout";
+import { DEFAULT_FINAL, fontInfo, loadFinal, type FinalFace, type FontId } from "./fonts";
+import { finalCap, matrix, metricsOf, place, STACK_QUERY, VIEWBOX, type Mode, type Place } from "./layout";
 import { MorphGL } from "./morph";
 import { HERO_PREFS_EVENT, HERO_REPLAY_EVENT, readHeroPrefs, type HeroPrefs } from "./prefs";
 import { variantMarkup } from "./variants";
@@ -45,8 +49,16 @@ const MORPH_TO = 0.68;
 const SMOOTH = 0.085;
 /** "Outline -> solid": the outline fills this long (ms) after it lands. */
 const FILL_DELAY = 650;
-/** Outline stroke as a share of the final face's cap height on screen, and its limits (CSS px). */
-const STROKE = { share: 0.015, min: 2, max: 8 };
+/** Limits (CSS px) of the outline stroke; its share of the cap height on screen is per end font (fonts.ts). */
+const STROKE = { min: 1.5, max: 7 };
+/**
+ * Thinnest a solid face's hairline may get on screen (CSS px; less on dense screens). Bodoni's hairlines are a few
+ * thousandths of its cap height, so on a phone they would thin out of sight: a stroke of the missing width
+ * (--hero-hair) is added round the solid letters, which leaves the heavy strokes as they are to the eye.
+ */
+const HAIR_MIN = { normal: 1.25, dense: 0.9 };
+/** The final face's layers: [class, which phrase]. */
+const LAYERS = [["v5h-free", "free"], ["v5h-fill", "free"], ["v5h-every", "every"]] as const;
 
 const SVGNS = "http://www.w3.org/2000/svg";
 
@@ -85,6 +97,13 @@ export class HeroEngine {
   private ro: ResizeObserver | null = null;
   private idle = 0;
   private stroke = 3;
+  private hair = 0;
+
+  // end font
+  private face: FinalFace = DEFAULT_FINAL;
+  private fontRequest = 0;
+  /** Another end font's outlines are still loading (data-font-wait): the cycle holds its last face meanwhile. */
+  private fontLoading = false;
 
   constructor(el: HeroElements, opts: HeroOptions) {
     this.el = el;
@@ -100,6 +119,7 @@ export class HeroEngine {
     // Tells the inline pre-paint script the engine is running, so its no-JavaScript fallback stands down.
     stage.setAttribute("data-engine", "");
     stage.dataset.face = this.prefs.face;
+    this.setFont(this.prefs.font);
     this.measure();
     this.readScroll();
     // The inline script's fallback already put the final face up (the scripts took over 6 s): never replay the cycle
@@ -163,15 +183,19 @@ export class HeroEngine {
     if (this.cycling) {
       if (this.scroll > 0.001) this.t = CYCLE_MS;
       else this.t += dt;
-      if (this.t >= CYCLE_MS) this.land();
-      else {
+      if (this.t >= CYCLE_MS && (!this.fontLoading || this.scroll > 0.001)) this.land();
+      else if (this.t >= CYCLE_MS) {
+        // the chosen end font's outlines are not in yet (slow network): hold the last face rather than land on
+        // nothing; setFont kicks the loop again once they are (a scroll still lands at once)
+        this.showVariant(this.seq.length - 1);
+      } else {
         this.showVariant(this.indexAt(this.t));
         more = true;
       }
     }
     if (this.landedAt > -Infinity) {
       const since = now - this.landedAt;
-      const y = settle(since) * FINAL_CAP[this.mode];
+      const y = settle(since) * this.cap();
       this.setWrapOffset(y);
       if (since < 600) more = true;
       else this.landedAt = -Infinity;
@@ -195,7 +219,7 @@ export class HeroEngine {
     const { stage } = this.el;
     stage.setAttribute("data-cycle", "");
     stage.removeAttribute("data-filled");
-    this.seq = buildSequence();
+    this.seq = buildSequence(this.prefs.font);
     this.times = startTimes(this.seq.length);
     this.t = t;
     this.shown = -1;
@@ -271,6 +295,7 @@ export class HeroEngine {
     const prev = this.prefs;
     this.prefs = next;
     const { stage } = this.el;
+    if (next.font !== prev.font) this.setFont(next.font);
     if (next.face !== prev.face) {
       stage.dataset.face = next.face;
       this.glDirty = true;
@@ -340,13 +365,78 @@ export class HeroEngine {
     this.onResize();
   };
 
-  /** The outline's stroke width follows the final face's size on screen. */
+  /** The outline's stroke width follows the final face's size on screen, at the end font's own share. */
   private measure() {
     const vr = this.el.svgs[this.mode].getBoundingClientRect();
     if (!vr.width) return;
-    const capPx = (FINAL_CAP[this.mode] * vr.width) / VIEWBOX[this.mode][2];
-    this.stroke = Math.round(Math.min(STROKE.max, Math.max(STROKE.min, capPx * STROKE.share)) * 100) / 100;
+    const capPx = (this.cap() * vr.width) / VIEWBOX[this.mode][2];
+    const info = fontInfo(this.face.id);
+    this.stroke = Math.round(Math.min(STROKE.max, Math.max(STROKE.min, capPx * info.stroke)) * 100) / 100;
+    const floor = (window.devicePixelRatio || 1) >= 2 ? HAIR_MIN.dense : HAIR_MIN.normal;
+    this.hair = Math.round(Math.max(0, floor - capPx * info.hair) * 100) / 100;
     this.el.stage.style.setProperty("--hero-stroke", `${this.stroke}px`);
+    this.el.stage.style.setProperty("--hero-hair", `${this.hair}px`);
+  }
+
+  /** The end font's tallest cap height in the current frame (data units). */
+  private cap(mode: Mode = this.mode) {
+    return finalCap([this.face.free, this.face.every], mode);
+  }
+
+  /* ---------------------------------------------------------------------------------------------------------- */
+  /* End font */
+
+  /**
+   * Switches the final face to end font `id`. Another font's outlines load on demand; until they are in, the final
+   * face (and the warp canvas) stays hidden (data-font-wait) rather than showing the wrong font, and a cycle that runs
+   * out first holds its last face. If they fail to load, the default stays.
+   */
+  private setFont(id: FontId) {
+    const { stage } = this.el;
+    const request = ++this.fontRequest;
+    stage.dataset.first = fontInfo(id).kind;
+    if (id === this.face.id) {
+      stage.dataset.font = id;
+      stage.removeAttribute("data-font-wait");
+      if (this.fontLoading) {
+        // switched back to the font on screen while another was loading: a held cycle can land now
+        this.fontLoading = false;
+        this.kick();
+      }
+      return;
+    }
+    stage.setAttribute("data-font-wait", "");
+    this.fontLoading = true;
+    loadFinal(id)
+      .catch(() => DEFAULT_FINAL)
+      .then((face) => {
+        if (this.disposed || request !== this.fontRequest) return;
+        if (face.id !== id) this.prefs = { ...this.prefs, font: face.id };
+        this.face = face;
+        this.drawFinal();
+        stage.removeAttribute("data-font-wait");
+        this.fontLoading = false;
+        this.measure();
+        this.glDirty = true;
+        this.kick();
+      });
+  }
+
+  /** Puts the end font's outlines into the final face's layers, laid out for each frame. */
+  private drawFinal() {
+    const { face } = this;
+    for (const mode of ["line", "stack"] as const) {
+      for (const [cls, which] of LAYERS) {
+        const g = face[which];
+        const pl = place(metricsOf(g), mode, true);
+        const paths = this.el.svgs[mode].querySelectorAll<SVGPathElement>(`.${cls} > path`);
+        paths[0]?.setAttribute("d", g[0]);
+        paths[0]?.setAttribute("transform", matrix(pl.a));
+        paths[1]?.setAttribute("d", g[1]);
+        paths[1]?.setAttribute("transform", matrix(pl.b));
+      }
+    }
+    this.el.stage.dataset.font = face.id;
   }
 
   private ensureGL() {
@@ -404,7 +494,7 @@ export class HeroEngine {
         { d: g[1], p: pl.b, y0: g[7], y1: g[9], x0: g[6], x1: g[8] },
       ];
     };
-    const phrases = [words(FINAL_FREE), words(FINAL_EVERYONE)];
+    const phrases = [words(this.face.free), words(this.face.every)];
     const map = (p: Place, x: number, y: number) => [ox + (p[0] * x + p[1]) * k, oy + (p[0] * y + p[2]) * k];
     let top = Infinity, bottom = -Infinity, left = Infinity, right = -Infinity;
     for (const ph of phrases)
@@ -427,9 +517,10 @@ export class HeroEngine {
     const dprWanted = Math.min(2, window.devicePixelRatio || 1);
     const dpr = Math.min(dprWanted, gl.maxTextureSize / Math.max(width, cH));
     const paths = phrases.map((ph) => ph.map((w) => ({ path: new Path2D(w.d), p: w.p })));
-    const capPx = FINAL_CAP[mode] * k;
+    const capPx = this.cap(mode) * k;
     const outline = this.prefs.face === "outline";
     const stroke = this.stroke;
+    const hair = this.hair;
     gl.configure({
       width,
       height: cH,
@@ -455,7 +546,15 @@ export class HeroEngine {
             ctx.lineJoin = "miter";
             ctx.miterLimit = 4;
             ctx.stroke(w.path);
-          } else ctx.fill(w.path);
+          } else {
+            ctx.fill(w.path);
+            if (hair > 0) {
+              // the hairline floor, as on the SVG
+              ctx.lineWidth = hair / s;
+              ctx.lineJoin = "round";
+              ctx.stroke(w.path);
+            }
+          }
           ctx.restore();
         }
       },

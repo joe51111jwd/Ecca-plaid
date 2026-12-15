@@ -3,7 +3,10 @@ import Link from "next/link";
 import { MAIN_CONTENT_ID, WAITLIST_HREF } from "@/components/stipend/chrome";
 import { FreeMoneyHero } from "./_hero/FreeMoneyHero";
 import { Film } from "./_film/Film";
-import { LAPTOP, PHONE } from "./_film/film-spec";
+import { LAPTOP } from "./_film/film-spec";
+import { PhoneFilm } from "./_phone/PhoneFilm";
+import { PUSH } from "./_phone/timeline";
+import { BEATS } from "./_phone/track";
 import { ColorTuner } from "./_theme/ColorTuner";
 import { Ground } from "./_theme/Ground";
 import "./v5.css";
@@ -16,58 +19,44 @@ export const metadata: Metadata = {
 };
 
 /**
- * When the page turns green: the phone's own green wash grows out of the Paid button from frame 240 and has nearly
- * filled the screen by 244, so the page wash starts there, from the same button (its place on the frame), and reads
- * as the green spilling out of the phone.
- */
-const PAID = { frame: 244, point: [0.5, 0.8] as [number, number] };
-
-/**
  * Stipend v5: one thing on screen at a time. The type spins and lands on blue, bends into the promise, then the page
- * goes black and two Blender films carry the story: the family's checkout on an iPhone (the page turns green when
- * they tap), and the business's side on a MacBook.
+ * goes black and two Blender films carry the story: the family's checkout on an iPhone, its screen live on the glass
+ * (the page bursts green when they confirm), and the business's side on a MacBook.
  */
 export default function StipendV5Page() {
   return (
     <main className="v5" id={MAIN_CONTENT_ID}>
       <div className="v5-wash" aria-hidden="true" />
+      <div className="v5-shock" aria-hidden="true" />
       <Ground />
 
       <FreeMoneyHero pin={200} />
 
-      <Film
-        film={PHONE}
-        pin={760}
-        paid={PAID}
-        portraitFit={0.8}
-        ground="dark"
-        label="A family pays at checkout with their scholarship"
+      <PhoneFilm
+        pin={900}
         front={
-          <p className="v5-cap" data-from="62" data-to="124">
+          <p className="v5-cap v5-cap--top" data-from={BEATS.atButton + 9} data-to={BEATS.atButton + 33} data-fade="5">
             Stipend finds the family’s scholarship.
           </p>
         }
       >
-        <p className="v5-big" data-from="-8" data-to="42">
-          One button
-          <br />
-          at checkout.
+        {/* Beats sit in the band above the phone; frame numbers follow the film (see _film/phone-track.json). */}
+        <p className="v5-big" data-from="-8" data-to={BEATS.tiltEnd + 6}>
+          One button at checkout.
         </p>
-        <p className="v5-big" data-from="140" data-to="196">
+        <p className="v5-big v5-big--xl" data-from={BEATS.backFull - 12} data-to={BEATS.backFull + 30}>
           No card.
         </p>
-        <p className="v5-big" data-from="198" data-to="232" data-fade="6">
+        <p className="v5-big v5-big--xl" data-from={BEATS.faceAgain - 10} data-to={PUSH.in[0] + 1} data-fade="6">
           One tap.
         </p>
-        <p className="v5-big" data-from="244" data-to="258" data-fade="5">
+        <p className="v5-big" data-from={PUSH.out[1] - 4} data-to={PUSH.out[1] + 12} data-fade="5">
           They pay $0.00.
         </p>
-        <p className="v5-big" data-from="258" data-to="400">
-          You’re paid
-          <br />
-          in full.
+        <p className="v5-big" data-from={PUSH.out[1] + 12} data-to="400" data-fade="5">
+          You’re paid in full.
         </p>
-      </Film>
+      </PhoneFilm>
 
       <Film
         film={LAPTOP}
@@ -85,7 +74,7 @@ export default function StipendV5Page() {
           </>
         }
       >
-        <p className="v5-big" data-from="-8" data-to="46">
+        <p className="v5-big v5-big--top" data-from="-8" data-to="20" data-fade="5">
           Where it lands.
         </p>
       </Film>

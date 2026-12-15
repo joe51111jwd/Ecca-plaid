@@ -2,7 +2,7 @@
 """
 Build the glyph data for the Stipend v5 hero: the "Free money." font cycle and the final face.
 
-    python3 scripts/stipend-v5/build-hero-data.py            # writes src/app/stipend/v5/_hero/hero-data.ts
+    python3 scripts/stipend-v5/build-hero-data.py            # writes _hero/hero-data.ts and _hero/hero-finals.ts
     python3 scripts/stipend-v5/build-hero-data.py --sheet out.html   # also a contact sheet of every variant
 
 Needs: fonttools, brotli, uharfbuzz, skia-pathops, numpy, pillow (pip install ...), curl, and network access to
@@ -18,11 +18,14 @@ What it does
     bitmaps of the words that the runtime draws as LED dots, pixels, halftone and so on.
   * Writes everything as one TypeScript module of compact relative SVG path strings (integer units).
 
-The final face is League Gothic at its narrowest width (wdth 75), set in capitals ("FREE MONEY." and "FOR EVERYONE."),
-opened up a little and stretched FINAL_STRETCH times taller, instanced from the @fontsource-variable package (SIL OFL).
-It is written with one decimal of precision. The cycle keeps its own scale: every variant is sized against Schibsted
-Grotesk 900 (the page's text face, from its @fontsource-variable package), as before, so swapping the final face
-never makes the cycle grow; CYCLE_REF carries that reference to the runtime layout.
+The end fonts (FINAL_FACES in hero_fonts.py: Instrument Serif italic by default, Bodoni Moda italic and capitals,
+Fraunces, Archivo Expanded, Anton) are set from their self-hosted @fontsource packages (SIL OFL) at natural
+proportions: shaped by HarfBuzz at the entry's variation axes (as a browser would set them), overlaps removed so an
+outline stroke never draws inside a letter, each phrase one line TARGET_W wide, written with one decimal. The default
+goes into hero-data.ts (FINAL_FREE / FINAL_EVERYONE); the others into hero-finals.ts, which the runtime loads only when
+one is chosen. The cycle keeps its own scale: every variant is sized against Schibsted Grotesk 900 (the page's text
+face, from its @fontsource-variable package), so swapping the end font never changes the cycle; CYCLE_REF carries that
+reference to the runtime layout.
 """
 
 from __future__ import annotations
@@ -49,24 +52,18 @@ from fontTools.varLib import instancer
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hero_fonts import FONTS  # noqa: E402
+from hero_fonts import FINAL_FACES, FONTS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "node_modules" / ".cache" / "stipend-v5-fonts"
 OUT = ROOT / "src" / "app" / "stipend" / "v5" / "_hero" / "hero-data.ts"
-FINAL_WOFF2 = ROOT / "node_modules" / "@fontsource-variable" / "league-gothic" / "files" / "league-gothic-latin-wdth-normal.woff2"
+OUT_FINALS = OUT.with_name("hero-finals.ts")
 REF_WOFF2 = ROOT / "node_modules" / "@fontsource-variable" / "schibsted-grotesk" / "files" / "schibsted-grotesk-latin-wght-normal.woff2"
 
 TEXT = "Free money."
 TEXT_B = "For everyone."
-FINAL_A = "FREE MONEY."
-FINAL_B = "FOR EVERYONE."
 TARGET_W = 2000.0  # one-line ink width of every variant, in data units
 CAP_MAX = 1.6  # a variant's cap height may be at most this many times the reference face's
-FINAL_AXES = {"wdth": 75}  # League Gothic's narrowest cut
-FINAL_STRETCH = 1.4  # the final face is drawn this many times taller than the font
-FINAL_TRACKING = 0.035  # em: room between the letters, so outlines drawn with a heavy stroke never touch
-FINAL_PAIRS: dict[str, float] = {}
 REF_TRACKING = -0.035  # em: the reference face as the page sets it
 # Solid, legible faces for the "ransom note" letterings (one letter from each)
 RANSOM_POOL = [
@@ -539,6 +536,72 @@ def wire_markers(contours: list[Contour], size: float = 9.0) -> tuple[str, str]:
 
 
 # --------------------------------------------------------------------------------------------------------------
+# End fonts
+
+
+def sfnt_bytes(path: Path) -> bytes:
+    """A woff/woff2 file as plain sfnt bytes (HarfBuzz reads sfnt only)."""
+    import io
+
+    f = TTFont(str(path))
+    f.flavor = None
+    out = io.BytesIO()
+    f.save(out)
+    return out.getvalue()
+
+
+def shape_final(data: bytes, axes: dict[str, float], text: str, tracking_em: float) -> Shaped:
+    """`text` set in a (variable) font at `axes`, the way a browser sets it: HarfBuzz shapes and draws at the variation
+    location (so feature variations such as Fraunces' WONK swaps apply), with kerning and ligatures, plus tracking."""
+    face = hb.Face(data)
+    font = hb.Font(face)
+    if axes:
+        font.set_variations(axes)
+    buf = hb.Buffer()
+    buf.add_str(text)
+    buf.guess_segment_properties()
+    hb.shape(font, buf, {"kern": True, "liga": True, "calt": True})
+    upm = face.upem
+    split = text.index(" ") + 1
+    a: list[Contour] = []
+    b: list[Contour] = []
+    x = 0.0
+    n = len(buf.glyph_infos)
+    for i, (info, pos) in enumerate(zip(buf.glyph_infos, buf.glyph_positions)):
+        rec = Recorder(None, (1, 0, 0, 1, x + pos.x_offset, pos.y_offset))
+        font.draw_glyph_with_pen(info.codepoint, rec)
+        (a if info.cluster < split else b).extend(rec.contours)
+        x += pos.x_advance + (tracking_em * upm if i < n - 1 else 0)
+    rec = Recorder()
+    font.draw_glyph_with_pen(buf.glyph_infos[0].codepoint, rec)  # cap height: top of the "F"
+    cap = bounds(rec.contours)[3] if rec.contours else upm * 0.7
+    # one outline per word: overlapping glyphs (italic swashes, tight tracking) merge, so a stroke never crosses a letter
+    return Shaped(a=simplify(a), b=simplify(b), cap=cap, upm=upm)
+
+
+def build_finals() -> tuple[dict[str, list], dict[str, str]]:
+    """{id: [geometry of "Free money.", geometry of "For everyone."]} for every end font, and their licences."""
+    finals: dict[str, list] = {}
+    licences: dict[str, str] = {}
+    for fid, family, rel, axes, caps, tracking in FINAL_FACES:
+        data = sfnt_bytes(ROOT / "node_modules" / rel)
+        import io
+
+        lic = licence_of(TTFont(io.BytesIO(data)))
+        if lic is None:
+            raise SystemExit(f"end font {fid}: licence not OFL/Apache")
+        licences[family] = lic
+        pair = []
+        for text in (TEXT, TEXT_B):
+            t = text.upper() if caps else text
+            pair.append(geo_record(normalise(shape_final(data, axes, t, tracking), None), 1))
+        finals[fid] = pair
+        free, every = pair
+        print(f"end font {fid:17} cap {free[10]:6.1f} / {every[10]:6.1f}  ink {free[5] - free[3]:6.1f} tall", file=sys.stderr)
+    return finals, licences
+
+
+# --------------------------------------------------------------------------------------------------------------
 # Main
 
 
@@ -566,12 +629,7 @@ def main():
     ap.add_argument("--only", help="comma-separated keys to include (debug)")
     args = ap.parse_args()
 
-    final_bytes = instance_bytes(FINAL_WOFF2, FINAL_AXES)
-    fin_a = shape(final_bytes, FINAL_A, FINAL_TRACKING, pairs=FINAL_PAIRS)
-    fin_b = shape(final_bytes, FINAL_B, FINAL_TRACKING, pairs=FINAL_PAIRS)
-    final_free = normalise(fin_a, None, (1.0, FINAL_STRETCH))
-    final_every = normalise(fin_b, None, (1.0, FINAL_STRETCH))
-    print(f"final face cap height {final_free.cap:.1f} units at {TARGET_W:.0f} wide", file=sys.stderr)
+    finals, final_licences = build_finals()
     # the cycle's scale: the page's text face, as the hero first set it
     ref_free = normalise(shape(instance_bytes(REF_WOFF2, {"wght": 900}), TEXT, REF_TRACKING, pairs={"ry": 0.03}), None)
     cap_ref = ref_free.cap
@@ -712,21 +770,24 @@ def main():
         "bitmaps": bitmaps,
         "variants": [[v[0], v[1], v[2]] for v in variants],
         "keys": [v[4] for v in variants],
-        "final": [geo_record(final_free, 1), geo_record(final_every, 1)],
+        "finals": finals,
         "ref": [round(cap_ref, 1), round(stack_cap(ref_free), 1)],
         "wire": extras.get("wire"),
-        "licences": licences,
+        "licences": {**licences, **final_licences},
     }
     write_ts(data)
     if args.sheet:
         write_sheet(data, Path(args.sheet))
     n_real = sum(1 for v in variants if v[3] != "abstract")
     print(f"{len(variants)} variants ({n_real} typefaces, {len(variants) - n_real} abstract); {OUT.stat().st_size / 1024:.0f} KB", file=sys.stderr)
+    print(f"alternate end fonts: {OUT_FINALS.stat().st_size / 1024:.0f} KB (loaded on demand)", file=sys.stderr)
 
 
 def write_ts(data: dict):
     OUT.parent.mkdir(parents=True, exist_ok=True)
     j = lambda v: json.dumps(v, separators=(",", ":"))  # noqa: E731
+    default_id = FINAL_FACES[0][0]
+    default_label = f"{FINAL_FACES[0][1]}{' capitals' if FINAL_FACES[0][4] else ''}"
     lines = [
         "// Generated by scripts/stipend-v5/build-hero-data.py. Do not edit by hand.",
         "// Glyph outlines of \"Free money.\" in many typefaces (SIL OFL / Apache, via Google Fonts), normalised to one",
@@ -752,9 +813,11 @@ def write_ts(data: dict):
         "/** Control handles and on-curve points of each word for the \"wire\" variant: [handles, points] x 2. */",
         f"export const WIRE: readonly [string, string, string, string] = {j(data['wire'] or ['', '', '', ''])};",
         "",
-        f"/** League Gothic (wdth {FINAL_AXES['wdth']}), {FINAL_TRACKING}em, {FINAL_STRETCH}x taller: \"{FINAL_A}\" and \"{FINAL_B}\" (one decimal). */",
-        f"export const FINAL_FREE: Geometry = {j(data['final'][0])};",
-        f"export const FINAL_EVERYONE: Geometry = {j(data['final'][1])};",
+        f"/** The default end font ({default_label}): \"{TEXT}\" and \"{TEXT_B}\", each one line {TARGET_W:.0f} wide (one decimal).",
+        " * The other end fonts are in hero-finals.ts, loaded on demand. */",
+        f"export const FINAL_DEFAULT_FONT = {j(default_id)};",
+        f"export const FINAL_FREE: Geometry = {j(data['finals'][default_id][0])};",
+        f"export const FINAL_EVERYONE: Geometry = {j(data['finals'][default_id][1])};",
         "",
         "/** The cycle's reference cap height (the page's text face), one line and stacked: variants are sized against it. */",
         f"export const CYCLE_REF: readonly [line: number, stack: number] = {j(data['ref'])};",
@@ -764,6 +827,22 @@ def write_ts(data: dict):
         "",
     ]
     OUT.write_text("\n".join(lines))
+    alt = [
+        "// Generated by scripts/stipend-v5/build-hero-data.py. Do not edit by hand.",
+        "// The alternate end fonts of the Stipend v5 hero, in the frame of hero-data.ts. Only the colour tuner offers them,",
+        "// so this module is imported on demand (never in the main hero bundle); the default end font is in hero-data.ts.",
+        "",
+        "import type { Geometry } from \"./hero-data\";",
+        "",
+        "/** End font id -> [\"Free money.\", \"For everyone.\"] (capitals for the caps faces). */",
+        "export const FINALS: Readonly<Record<string, readonly [Geometry, Geometry]>> = {",
+    ]
+    for fid, family, _rel, axes, caps, tracking in FINAL_FACES[1:]:
+        ax = ", ".join(f"{k} {v:g}" for k, v in axes.items()) or "static"
+        alt.append(f"  // {family} ({ax}){', capitals' if caps else ''}, tracking {tracking:g}em")
+        alt.append(f"  {j(fid)}: {j(data['finals'][fid])},")
+    alt += ["};", ""]
+    OUT_FINALS.write_text("\n".join(alt))
 
 
 def write_sheet(data: dict, dest: Path):
@@ -778,8 +857,9 @@ def write_sheet(data: dict, dest: Path):
                 f'<line x1="-1000" x2="1000" y1="0" y2="0" stroke="#ff5a14" stroke-width="2"/></svg>'
                 f"<figcaption>{i} {kind} {label}</figcaption></figure>"
             )
-    for g, label in ((data["final"][0], "FINAL"), (data["final"][1], "FINAL 2")):
-        cells.append(f'<figure><svg viewBox="-1150 -900 2300 1300"><path d="{g[0]}" fill="#f3efe6"/><path d="{g[1]}" fill="#f3efe6"/></svg><figcaption>{label}</figcaption></figure>')
+    for fid, pair in data["finals"].items():
+        for g, label in ((pair[0], f"END {fid}"), (pair[1], f"END {fid} 2")):
+            cells.append(f'<figure><svg viewBox="-1150 -900 2300 1300"><path d="{g[0]}" fill="#f3efe6"/><path d="{g[1]}" fill="#f3efe6"/></svg><figcaption>{label}</figcaption></figure>')
     html = (
         "<!doctype html><meta charset=utf-8><style>body{background:#2f4474;margin:0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px}"
         "figure{margin:0;background:#2a3d69}svg{width:100%;display:block;overflow:visible}figcaption{color:#f3efe6;font:11px monospace;padding:2px 6px}</style>"

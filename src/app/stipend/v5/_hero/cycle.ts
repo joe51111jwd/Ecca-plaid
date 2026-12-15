@@ -7,9 +7,13 @@
  * first faces hold ~340, 90, 60 ms), runs at about one display frame per variant through the middle, and slows down
  * again the same way, the last face holding ~340 ms before the final face ticks in at CYCLE_MS.
  *
- * The order is shuffled every time and always ends on a short, legible run so the landing reads clearly.
+ * The order is shuffled every time and always ends on a short, legible run so the landing reads clearly. Both ends
+ * depend on the end font (fonts.ts): the held first face and the last face before the landing are its opposite (a bold
+ * sans before a serif end font, a serif or script before a sans one), and nothing that looks like it plays in the run
+ * that leads into the landing.
  */
 
+import { DEFAULT_FONT, fontInfo, type FontId, type FontKind } from "./fonts";
 import { variantIndex, VARIANT_COUNT } from "./variants";
 
 /** The first variant holds this long (ms) before the reel starts. */
@@ -22,8 +26,17 @@ export const CYCLE_MS = HOLD_MS + RUN_MS;
 /** The reel's progress: an S-curve (smootherstep), 0 at u = 0 and 1 at u = 1, flat at both ends. */
 const reel = (u: number) => u * u * u * (10 + u * (6 * u - 15));
 
-/** Shown before hydration and as the first variant of every run: a fat-face serif, as far from the final as it gets. */
-export const FIRST_VARIANT = Math.max(0, variantIndex("abril-fatface"));
+/**
+ * Shown before hydration and as the first variant of every run, by the end font's kind, as far from it as it gets: a
+ * heavy grotesk before a serif end font, a fat-face serif before a sans one.
+ */
+export const FIRST_BY_KIND: Readonly<Record<FontKind, number>> = {
+  serif: Math.max(0, variantIndex("archivo-black")),
+  sans: Math.max(0, variantIndex("abril-fatface")),
+};
+export const firstVariant = (font: FontId) => FIRST_BY_KIND[fontInfo(font).kind];
+/** The first variant with the default end font. */
+export const FIRST_VARIANT = firstVariant(DEFAULT_FONT);
 
 /**
  * Drawn but never played: a ransom-note lettering next to the words "Free money." reads as a scam, and Stipend's
@@ -32,16 +45,23 @@ export const FIRST_VARIANT = Math.max(0, variantIndex("abril-fatface"));
 const SKIP = ["ransom-3", "ransom-11"];
 
 /**
- * Candidates for the slow run just before the landing: distinct, legible, unmistakable, and none of them tall and
- * condensed like the final face.
+ * Candidates for the slow run just before the landing: distinct, legible, unmistakable. The end font's look-alikes are
+ * taken out (fonts.ts), so none of them is tall and condensed before Anton, a Didone before Bodoni, and so on.
  */
 const FINALE = [
   "led-final", "bungee", "extrude-archivo-black", "cinzel-decorative", "monofett", "silkscreen", "shrikhand",
   "wire", "faster-one", "stripes-ultra", "rings-bagel-fat-one", "press-start-2p", "bodoni-moda",
   "pixel-archivo-black", "sonsie-one",
 ];
-/** The very last variant before the final face: a serif, script or blackletter, so the grotesk lands with contrast. */
-const LAST = ["playfair-black-italic", "unifraktur-maguntia", "great-vibes", "pacifico", "dm-serif-italic", "fraunces-soft"];
+/** The very last variant before the final face: the end font's opposite, so it lands with contrast. */
+export const LAST_BY_KIND: Readonly<Record<FontKind, readonly string[]>> = {
+  // a bold sans before a serif
+  serif: ["unbounded-black", "syne-extrabold", "archivo-black", "bungee", "montserrat-alternates", "space-mono-bold"],
+  // a serif, script or blackletter before a sans
+  sans: ["playfair-black-italic", "unifraktur-maguntia", "great-vibes", "pacifico", "dm-serif-italic", "fraunces-soft"],
+};
+/** The end font's look-alikes play only in the first LOOKALIKE_SPAN of the shuffled middle, never near the landing. */
+const LOOKALIKE_SPAN = 0.6;
 
 function shuffle<T>(a: T[], rnd: () => number) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -51,17 +71,21 @@ function shuffle<T>(a: T[], rnd: () => number) {
   return a;
 }
 
-/** Variant indices to play, starting with FIRST_VARIANT. */
-export function buildSequence(rnd: () => number = Math.random): number[] {
-  const idx = (keys: string[]) => keys.map(variantIndex).filter((i) => i >= 0 && i !== FIRST_VARIANT);
-  const last = shuffle(idx(LAST), rnd)[0];
+/** Variant indices to play for end font `font`, starting with firstVariant(font). */
+export function buildSequence(font: FontId = DEFAULT_FONT, rnd: () => number = Math.random): number[] {
+  const first = firstVariant(font);
+  const alike = new Set(fontInfo(font).lookalikes.map(variantIndex));
+  const idx = (keys: readonly string[]) => keys.map(variantIndex).filter((i) => i >= 0 && i !== first && !alike.has(i));
+  const last = shuffle(idx(LAST_BY_KIND[fontInfo(font).kind]), rnd)[0];
   const finale = shuffle(idx(FINALE).filter((i) => i !== last), rnd).slice(0, 4);
-  const reserved = new Set([FIRST_VARIANT, last, ...finale, ...SKIP.map(variantIndex)]);
-  const rest = shuffle(
-    Array.from({ length: VARIANT_COUNT }, (_, i) => i).filter((i) => !reserved.has(i)),
-    rnd,
-  );
-  return [FIRST_VARIANT, ...rest, ...finale, last];
+  const reserved = new Set([first, last, ...finale, ...SKIP.map(variantIndex)]);
+  const pool = Array.from({ length: VARIANT_COUNT }, (_, i) => i).filter((i) => !reserved.has(i));
+  // the look-alikes go in at random places in the first part of the shuffled middle
+  const rest = shuffle(pool.filter((i) => !alike.has(i)), rnd);
+  for (const i of shuffle(pool.filter((i) => alike.has(i)), rnd)) {
+    rest.splice(Math.floor(rnd() * rest.length * LOOKALIKE_SPAN), 0, i);
+  }
+  return [first, ...rest, ...finale, last];
 }
 
 /**

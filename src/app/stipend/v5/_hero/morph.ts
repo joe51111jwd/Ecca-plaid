@@ -1,5 +1,5 @@
 /**
- * The "FREE MONEY." -> "FOR EVERYONE." warps, each one WebGL fragment shader.
+ * The "Free money." -> "For everyone." warps (in whichever end font is chosen), each one WebGL fragment shader.
  *
  * Both phrases are rasterised once (per resize or style change) into alpha textures at device resolution, exactly
  * where the SVG draws them. Every warp is a pure function of the progress p in [0, 1] (scroll), so scrolling back plays
@@ -10,7 +10,7 @@
  *   glitch  horizontal slices jump sideways and swap words one by one, with a colour split and scanline bursts
  *   liquid  the letters soften into a gooey liquid, sag and drip, and set again as the new words
  *   smear   every thin column of the letters stretches out into long streaks, swaps, and snaps back with a bounce
- *   flap    a split-flap board: each tile flips one to three times through other letters before it lands
+ *   flap    a split-flap board: tall tiles turn over one by one, left to right, and slap down as the new words
  *   ripple  a ring spreads from the centre like a drop in water and leaves the new words behind it
  */
 
@@ -251,20 +251,14 @@ void main() {
 `;
 
 /*
- * flap: the block is a board of tall tiles (one row per line of text). Each tile flips one to three times, left to
- * right with jitter: the top half falls over the hinge showing the next face's bottom, the flap darkening as it turns.
- * The faces in between are other tiles of either phrase, so the board seems to spin through letters. Hairline seams
- * between the tiles fade in and out with the effect.
+ * flap: the block is a board of tall tiles (one row per line of text) that turn over once each, in a cascade from left
+ * to right with a little jitter: the top half of a tile falls over the hinge, showing the new words' top behind it,
+ * and lands as the bottom half of the new words. The falling flap fades as it turns edge-on and the tile's back half
+ * dims while it is covered, so the turn reads in depth. Hairline seams between the tiles fade in and out with the
+ * effect.
  */
 const FLAP = `
-float face(float i, float n, float c, float cells, float cw, vec2 s) {
-  if (i < 0.5) return inkA(s);
-  if (i > n - 0.5) return inkB(s);
-  float hh = hash(c * 7.1 + i * 3.7);
-  float shift = floor(hash(c * 1.9 + i * 5.3) * cells) - c;
-  vec2 t = vec2(s.x + shift * cw, s.y);
-  return hh < 0.5 ? inkA(t) : inkB(t);
-}
+const float DUR = 0.26;  // progress over which one tile turns over
 void main() {
   vec2 q = here();
   float p = uP;
@@ -280,41 +274,44 @@ void main() {
   float half_ = rowH * 0.5 + 2.0 * dpr;
   float env = smoothstep(0.0, 0.08, p) * (1.0 - smoothstep(0.92, 1.0, p));
 
-  float order = clamp(c / max(1.0, cells - 1.0), 0.0, 1.0) * 0.82 + r * 0.08 + hash(c * 3.3 + r * 17.0) * 0.1;
-  float n = 1.0 + floor(hash(c * 5.7 + r * 2.1) * 3.0);
-  float start = 0.08 + 0.52 * order;
-  float lp = clamp((p - start) / 0.32, 0.0, 1.0);
-  float f = lp * n;
-  float j = min(floor(f), n);
-  float u = f - j;
-  float th = PI * smoothstep(0.0, 1.0, u);
+  float order = clamp(c / max(1.0, cells - 1.0), 0.0, 1.0) * 0.86 + r * 0.06 + hash(c * 3.3 + r * 17.0) * 0.08;
+  float start = 0.06 + (0.94 - DUR - 0.06) * order;
+  float u = clamp((p - start) / DUR, 0.0, 1.0);
+  // tips off slowly, falls faster and faster, slaps down at u = 0.8 and bounces once
+  float f = clamp(u / 0.8, 0.0, 1.0);
+  float th = PI * (f * f - 0.07 * sin(PI * clamp((u - 0.8) / 0.2, 0.0, 1.0)));
   float ct = cos(th);
 
   float a;
-  float shade = 1.0;
+  float lit = 1.0;
   float dy = q.y - hinge;
-  if (u <= 0.0 || abs(dy) > half_) {
-    a = face(j, n, c, cells, cw, q);
+  bool turning = u > 0.0 && u < 1.0 && abs(dy) <= half_;
+  if (!turning) {
+    a = u >= 1.0 ? inkB(q) : inkA(q);
   } else if (dy < 0.0) {
+    // top half: the old top until the flap lifts off it, then the new top behind it
     if (ct > 0.0 && -dy <= half_ * ct) {
-      a = face(j, n, c, cells, cw, vec2(q.x, hinge + dy / ct));
-      shade = 1.0 - 0.4 * sin(th);
+      a = inkA(vec2(q.x, hinge + dy / ct));
+      lit = 0.55 + 0.45 * ct;
     } else {
-      a = face(j + 1.0, n, c, cells, cw, q);
+      a = inkB(q);
+      lit = 0.7 + 0.3 * smoothstep(0.5, 1.0, u);
     }
   } else {
+    // bottom half: the old bottom until the flap (now showing the new bottom) comes down over it
     if (ct < 0.0 && dy <= half_ * -ct) {
-      a = face(j + 1.0, n, c, cells, cw, vec2(q.x, hinge + dy / -ct));
-      shade = 1.0 - 0.4 * sin(th);
+      a = inkB(vec2(q.x, hinge + dy / -ct));
+      lit = 0.55 + 0.45 * -ct;
     } else {
-      a = face(j, n, c, cells, cw, q);
+      a = inkA(q);
+      lit = 1.0 - 0.3 * smoothstep(0.0, 0.5, u);
     }
   }
   float fx = fract((q.x - x0) / cw) * cw;
   float seamX = smoothstep(0.0, 1.6 * dpr, min(fx, cw - fx));
   float seamY = smoothstep(0.0, 1.2 * dpr, abs(dy));
-  a *= mix(1.0, seamX * seamY, env);
-  gl_FragColor = vec4(uColor * shade * a, a);
+  a *= mix(1.0, seamX * seamY, env) * lit;
+  ink(a);
 }
 `;
 

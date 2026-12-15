@@ -1,5 +1,5 @@
 /*
- * Stipend v5 hero: "Free money." font cycle, the tall final face, and the warp to "For everyone.".
+ * Stipend v5 hero: "Free money." font cycle, the final face in the end font, and the warp to "For everyone.".
  * The engine (engine.ts) switches layers with data attributes on .v5h-stage; nothing here animates on its own
  * except the scroll hint and the "outline -> solid" fill.
  */
@@ -72,13 +72,29 @@
   visibility: hidden;
 }
 
-/* The final face: an outline ("outline", and "outline-solid" until it fills), or solid. */
+/* Before the engine runs, the cycle layer holds the first face for each kind of end font: show the one for the stage's
+   end font (data-first, set by the pre-paint script). */
+.v5h-stage:not([data-first="sans"]) .v5h-cycle > [data-first="sans"],
+.v5h-stage[data-first="sans"] .v5h-cycle > [data-first="serif"] {
+  display: none;
+}
+
+/* The final face: solid ("solid", and "outline-solid" once it fills), or an outline. */
 .v5h-stage[data-face="outline"] :is(.v5h-free, .v5h-every) path,
 .v5h-stage[data-face="outline-solid"] .v5h-free path {
   fill: none;
   stroke: currentColor;
   stroke-width: var(--hero-stroke);
   stroke-linejoin: miter;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Solid letters: a stroke of --hero-hair round them (0 for most fonts and screens) keeps hairlines visible (engine.ts). */
+.v5h-stage[data-face="solid"] .v5h-free path,
+.v5h-stage:not([data-face="outline"]) :is(.v5h-every, .v5h-fill) path {
+  stroke: currentColor;
+  stroke-width: var(--hero-hair, 0px);
+  stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
 
@@ -136,6 +152,11 @@
 
 .v5h-stage[data-phase="morph"] .v5h-svg {
   opacity: 0;
+}
+
+/* Another end font is loading (engine.ts): nothing of the final face shows until its outlines are in. */
+.v5h-stage[data-font-wait] :is(.v5h-free, .v5h-fill, .v5h-every, .v5h-canvas) {
+  visibility: hidden !important;
 }
 
 /* Scroll hint: a hairline at the foot of the screen with a short bright segment running down it. */

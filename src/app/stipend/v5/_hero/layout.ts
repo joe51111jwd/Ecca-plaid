@@ -8,12 +8,13 @@
  *   "stack" two lines ("Free" over "money."), the widest line 2000 wide, the block centred on (0, 0). Used on
  *           portrait screens, where a single line would be only ~11% of the width tall.
  *
- * The final face (tall, condensed capitals) is much taller than the cycle's variants, which are sized against a
- * reference face (CYCLE_REF), so the frames are sized for the final face and the cycle sits inside them.
+ * The cycle's variants are sized against a reference face (CYCLE_REF). The end font (fonts.ts) can be switched, so
+ * the frames are fixed (INK_H) and every end font is fitted into them: each phrase as wide as the frame (or less if
+ * it would be taller than the frame allows) and its ink centred, so the cycle never changes size with the end font.
  */
 
 import type { Geometry } from "./hero-data";
-import { CYCLE_REF, FINAL_EVERYONE, FINAL_FREE } from "./hero-data";
+import { CYCLE_REF } from "./hero-data";
 
 export type Mode = "line" | "stack";
 
@@ -22,12 +23,18 @@ export const STACK_QUERY = "(max-aspect-ratio: 4/5)";
 
 /** Width of the frame in data units (= the final face's ink width). */
 export const FRAME_W = 2000;
+/**
+ * Height of the ink block each frame is built around, in data units. Fixed (it was the tall condensed capitals the
+ * hero first landed on), so the frames, the screen share and the cycle's size stay put whichever end font is chosen;
+ * the end fonts are all shorter than this at full width.
+ */
+const INK_H: Record<Mode, number> = { line: 779.3, stack: 2894.9 };
 /** Baseline-to-baseline distance of the stack, in cap heights. */
 const STACK_PITCH = 1.1;
 /**
  * Least clear space between the ink of line 1 and the ink of line 2, in cap heights. Faces whose lowercase are as tall
  * as their caps (Syncopate, Bungee, Monofett) or whose letters grow along the word (crescendo) would otherwise touch
- * or overlap at STACK_PITCH. The final face is all capitals, so its two lines keep exactly STACK_PITCH.
+ * or overlap at STACK_PITCH. The end fonts keep STACK_PITCH - 1 cap heights of clear space at least.
  */
 const STACK_MIN_GAP = 0.2;
 /** A variant's cap height may be at most this many times the reference face's in the stack (as in the generator). */
@@ -37,20 +44,21 @@ const STACK_CAP_MAX = 1.6;
 export type Place = readonly [s: number, tx: number, ty: number];
 export type Placement = { a: Place; b: Place };
 
-/** The parts of a geometry the layout needs: the horizontal ink extents, the ink bottom of word 1, the ink top of word 2
- * and the cap height. */
+/** The parts of a geometry the layout needs: each word's ink box and the cap height. */
 export type Metrics = {
   ax0: number;
   ax1: number;
+  ay0: number;
   ay1: number;
   bx0: number;
   bx1: number;
   by0: number;
+  by1: number;
   cap: number;
 };
 
 export function metricsOf(g: Geometry): Metrics {
-  return { ax0: g[2], ax1: g[4], ay1: g[5], bx0: g[6], bx1: g[8], by0: g[7], cap: g[10] };
+  return { ax0: g[2], ax1: g[4], ay0: g[3], ay1: g[5], bx0: g[6], bx1: g[8], by0: g[7], by1: g[9], cap: g[10] };
 }
 
 function stackScale(m: Metrics, capLimit: number) {
@@ -59,32 +67,51 @@ function stackScale(m: Metrics, capLimit: number) {
 }
 
 /**
- * Lays out a phrase in `mode`. Cycle variants (the default) are held to a cap height relative to the reference face
- * in the stack; the final phrases (`final`) always fill the frame's width.
+ * Vertical centre of an ink block from `top` to `bottom` (baseline at 0 in between): descenders (the y of "money" and
+ * "everyone") count half, so the letters sit where the eye puts the centre instead of riding up over their tails.
+ */
+const opticalMid = (top: number, bottom: number) => (top + (bottom > 0 ? bottom / 2 : bottom)) / 2;
+
+/**
+ * Lays out a phrase in `mode`. Cycle variants (the default) keep the reference face's cap band centred and are held to
+ * a cap height relative to it in the stack; the end font's phrases (`final`) fill the frame's width (at most INK_H
+ * tall) with their ink centred.
  */
 export function place(m: Metrics, mode: Mode, final = false): Placement {
   if (mode === "line") {
-    const t: Place = [1, 0, m.cap / 2];
+    if (!final) {
+      const t: Place = [1, 0, m.cap / 2];
+      return { a: t, b: t };
+    }
+    const top = Math.min(m.ay0, m.by0);
+    const bottom = Math.max(m.ay1, m.by1);
+    const s = Math.min(FRAME_W / (Math.max(m.ax1, m.bx1) - Math.min(m.ax0, m.bx0)), INK_H.line / (bottom - top));
+    const t: Place = [s, 0, -s * opticalMid(top, bottom)];
     return { a: t, b: t };
   }
-  const s = stackScale(m, final ? Infinity : CYCLE_REF[1] * STACK_CAP_MAX);
-  // capitals on both lines: the final face keeps to STACK_PITCH (its ink gap is STACK_PITCH - 1 cap heights)
-  const pitch = Math.max(m.cap * STACK_PITCH, m.ay1 - m.by0 + m.cap * (final ? STACK_PITCH - 1 : STACK_MIN_GAP));
-  const y1 = (m.cap - pitch) / 2; // baseline of line 1, block centred on the caps of line 1 .. baseline of line 2
+  if (!final) {
+    const s = stackScale(m, CYCLE_REF[1] * STACK_CAP_MAX);
+    const pitch = Math.max(m.cap * STACK_PITCH, m.ay1 - m.by0 + m.cap * STACK_MIN_GAP);
+    const y1 = (m.cap - pitch) / 2; // baseline of line 1, block centred on the caps of line 1 .. baseline of line 2
+    return {
+      a: [s, (-s * (m.ax0 + m.ax1)) / 2, s * y1],
+      b: [s, (-s * (m.bx0 + m.bx1)) / 2, s * (y1 + pitch)],
+    };
+  }
+  const pitch = Math.max(m.cap * STACK_PITCH, m.ay1 - m.by0 + m.cap * (STACK_PITCH - 1));
+  const top = Math.min(m.ay0, m.by0 + pitch);
+  const bottom = Math.max(m.ay1, m.by1 + pitch);
+  const s = Math.min(stackScale(m, Infinity), INK_H.stack / (bottom - top));
+  const y1 = -opticalMid(top - pitch, bottom - pitch) - pitch; // baseline of line 1 (opticalMid works about line 2's)
   return {
     a: [s, (-s * (m.ax0 + m.ax1)) / 2, s * y1],
     b: [s, (-s * (m.bx0 + m.bx1)) / 2, s * (y1 + pitch)],
   };
 }
 
-/** The tallest cap height of the two final phrases in each frame. */
-export const FINAL_CAP: Record<Mode, number> = {
-  line: Math.max(FINAL_FREE[10], FINAL_EVERYONE[10]),
-  stack: Math.max(...[FINAL_FREE, FINAL_EVERYONE].map((g) => place(metricsOf(g), "stack", true).a[0] * g[10])),
-};
-
-/** Height of the final face's ink block in each frame, in data units: the caps, or two lines of caps. */
-const INK_H: Record<Mode, number> = { line: FINAL_CAP.line, stack: FINAL_CAP.stack * (1 + STACK_PITCH) };
+/** An end font's tallest cap height in `mode` (data units): sets its outline stroke, the landing bounce and the warp. */
+export const finalCap = (phrases: readonly Geometry[], mode: Mode) =>
+  Math.max(...phrases.map((g) => place(metricsOf(g), mode, true).a[0] * g[10]));
 
 /** The SVG viewBox of each frame: the frame's width, and a height that holds the final face with room around it. */
 export const VIEWBOX: Record<Mode, readonly [number, number, number, number]> = {

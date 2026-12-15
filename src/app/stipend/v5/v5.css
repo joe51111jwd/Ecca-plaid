@@ -1,7 +1,8 @@
 /*
  * Stipend v5. The hero sits on a bright blue that turns pitch black as the phone rises; the page flashes green the
- * moment the family taps Confirm, and is black again for the business side. One display face (Schibsted Grotesk),
- * one thing on screen at a time. The colour tuner (_theme/ColorTuner.tsx) can override the five colours below.
+ * moment the family taps Confirm, and is black again for the business side. One text face (Schibsted Grotesk); the
+ * hero lands on its own end font (Instrument Serif italic, built into SVG paths; _hero/fonts.ts), one thing on screen at
+ * a time. The colour tuner (_theme/ColorTuner.tsx) can override the five colours below and switch the end font.
  */
 
 .v5 {
@@ -36,7 +37,11 @@
   --hero-accent: var(--v5-green);
 }
 
-/* The green: grows out of the tap, fast, and covers the whole screen until the phone scrolls away. */
+/*
+ * The green: bursts out of the Confirm button the moment it is released (Film sets --wash-x / --wash-y to where the
+ * button is on screen), floods the whole page behind the phone, and covers it until the phone scrolls away. Scrolling
+ * back above the press pulls it back into the button.
+ */
 .v5-wash {
   position: fixed;
   inset: 0;
@@ -44,7 +49,7 @@
   background: var(--v5-green);
   clip-path: circle(0px at var(--wash-x, 50%) var(--wash-y, 80%));
   transition:
-    clip-path 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    clip-path 0.62s cubic-bezier(0.16, 1, 0.3, 1),
     opacity 0.5s ease;
   pointer-events: none;
 }
@@ -57,7 +62,113 @@
   opacity: 0;
 }
 
-.v5 > :not(.v5-wash):not(.v5-tuner) {
+/* A shockwave ring that runs out ahead of the green, over everything, once. */
+@property --v5-shock-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.v5-shock {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--wash-x, 50%) var(--wash-y, 80%),
+    transparent calc(var(--v5-shock-r) - 34px),
+    color-mix(in oklab, var(--v5-green), #fff 55%) calc(var(--v5-shock-r) - 4px),
+    transparent var(--v5-shock-r)
+  );
+}
+
+.v5[data-paid="on"] .v5-shock {
+  animation: v5-shock 0.95s cubic-bezier(0.2, 0.75, 0.25, 1) forwards;
+}
+
+@keyframes v5-shock {
+  0% {
+    --v5-shock-r: 0px;
+    opacity: 0.95;
+  }
+  60% {
+    opacity: 0.55;
+  }
+  100% {
+    --v5-shock-r: 170vmax;
+    opacity: 0;
+  }
+}
+
+/* Streaks of light thrown out of the button with the ring: the burst reads as an explosion, not a wipe. */
+@property --v5-ray-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.v5-shock::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-conic-gradient(
+      from 3deg at var(--wash-x, 50%) var(--wash-y, 80%),
+      color-mix(in oklab, var(--v5-green), #fff 45%) 0deg 1.1deg,
+      transparent 1.1deg 7deg
+    ),
+    repeating-conic-gradient(
+      from 0deg at var(--wash-x, 50%) var(--wash-y, 80%),
+      var(--v5-green) 0deg 2.4deg,
+      transparent 2.4deg 11deg
+    );
+  -webkit-mask: radial-gradient(
+    circle at var(--wash-x, 50%) var(--wash-y, 80%),
+    transparent calc(var(--v5-ray-r) * 0.35),
+    #000 calc(var(--v5-ray-r) * 0.7),
+    transparent var(--v5-ray-r)
+  );
+  mask: radial-gradient(
+    circle at var(--wash-x, 50%) var(--wash-y, 80%),
+    transparent calc(var(--v5-ray-r) * 0.35),
+    #000 calc(var(--v5-ray-r) * 0.7),
+    transparent var(--v5-ray-r)
+  );
+}
+
+.v5[data-paid="on"] .v5-shock::before {
+  animation: v5-rays 0.8s cubic-bezier(0.12, 0.8, 0.3, 1) forwards;
+}
+
+@keyframes v5-rays {
+  0% {
+    --v5-ray-r: 40px;
+  }
+  100% {
+    --v5-ray-r: 140vmax;
+  }
+}
+
+/* The phone takes the hit: a short kick away from the burst. */
+.v5[data-paid="on"] .v5-film--phone .v5-film-device {
+  transform-origin: var(--wash-x, 50%) var(--wash-y, 80%);
+  animation: v5-kick 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes v5-kick {
+  0% {
+    transform: scale(1);
+  }
+  16% {
+    transform: scale(1.045);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.v5 > :not(.v5-wash):not(.v5-shock):not(.v5-tuner) {
   position: relative;
   z-index: 1;
 }
@@ -82,6 +193,11 @@
   display: grid;
   place-items: center;
   pointer-events: none;
+}
+
+.v5-film-device {
+  position: absolute;
+  inset: 0;
 }
 
 .v5-film-canvas {
@@ -136,6 +252,90 @@
 
   .v5-big {
     font-size: clamp(44px, 13vw, 132px);
+  }
+}
+
+/*
+ * The phone film: every word sits in the free band above the phone (Film sets --film-band from where the phone's top
+ * is in the wide shots), so nothing is ever centred behind the device.
+ */
+.v5-film--phone .v5-film-back > .v5-big {
+  align-self: start;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--film-band, 30svh);
+  max-width: 94vw;
+  padding-top: clamp(8px, 2svh, 24px);
+  font-size: min(calc(var(--film-band, 30svh) * 0.42), 8.4vw);
+  line-height: 0.92;
+}
+
+.v5-film--phone .v5-film-back > .v5-big--xl {
+  font-size: min(calc(var(--film-band, 30svh) * 0.66), 15vw);
+  letter-spacing: -0.05em;
+}
+
+/* The MacBook opens in the middle of the screen, so its heading sits in the clear band above the lid. */
+.v5-film-back > .v5-big--top {
+  align-self: start;
+  margin-top: clamp(20px, 4svh, 48px);
+  font-size: min(15svh, 9vw);
+}
+
+@media (max-aspect-ratio: 4/5) {
+  .v5-film-back > .v5-big--top {
+    font-size: clamp(44px, 13vw, 132px);
+  }
+}
+
+/* Over the close-up: a dark scrim from the top edge keeps the line readable whatever the screen shows. */
+.v5-cap--top {
+  align-self: start;
+  width: 100%;
+  margin: 0;
+  padding: clamp(26px, 5svh, 56px) 24px clamp(56px, 10svh, 110px);
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.84), rgb(0 0 0 / 0.6) 50%, rgb(0 0 0 / 0));
+  color: #fff;
+  font-size: clamp(24px, 2.7vw, 46px);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  text-shadow: 0 1px 18px rgb(0 0 0 / 0.5);
+}
+
+@media (max-aspect-ratio: 4/5) {
+  .v5-film--phone .v5-film-back > .v5-big {
+    font-size: min(calc(var(--film-band, 40svh) * 0.2), 13vw);
+    margin-top: 0;
+    text-wrap: balance;
+  }
+
+  .v5-film--phone .v5-film-back > .v5-big--xl {
+    font-size: min(calc(var(--film-band, 40svh) * 0.3), 19vw);
+  }
+
+  .v5-film-front > .v5-cap--top {
+    margin-top: 0;
+    /* the close-up shows more of the screen above the button here: keep the line clear of it */
+    background: linear-gradient(to bottom, rgb(0 0 0 / 0.96), rgb(0 0 0 / 0.9) 62%, rgb(0 0 0 / 0));
+  }
+
+  /*
+   * In the close-ups the frame is pulled back to keep the whole button in view, so the display (and the live
+   * screen on it) runs on above the top of the frame, where the rendered phone stops. Fade it out there.
+   */
+  .v5-film--phone .v5-film-device {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent calc(var(--film-top, 0px) - 150px),
+      #000 calc(var(--film-top, 0px) - 6px)
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent calc(var(--film-top, 0px) - 150px),
+      #000 calc(var(--film-top, 0px) - 6px)
+    );
   }
 }
 
@@ -500,7 +700,26 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* The green is a plain fade, with no burst, ring or kick. */
+  .v5-wash,
+  .v5[data-paid] .v5-wash {
+    clip-path: none;
+    transition: opacity 0.4s ease;
+  }
+
   .v5-wash {
-    transition: none;
+    opacity: 0;
+  }
+
+  .v5[data-paid="on"] .v5-wash {
+    opacity: 1;
+  }
+
+  .v5-shock {
+    display: none;
+  }
+
+  .v5[data-paid="on"] .v5-film--phone .v5-film-device {
+    animation: none;
   }
 }

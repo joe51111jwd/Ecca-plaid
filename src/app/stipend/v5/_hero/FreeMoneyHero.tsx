@@ -3,9 +3,10 @@
 import "@fontsource-variable/schibsted-grotesk";
 import "./hero.css";
 import { useEffectEvent, useId, useLayoutEffect, useRef, type CSSProperties } from "react";
-import { FIRST_VARIANT } from "./cycle";
+import { FIRST_BY_KIND } from "./cycle";
 import { HeroEngine } from "./engine";
-import { FINAL_EVERYONE, FINAL_FREE, type Geometry } from "./hero-data";
+import { DEFAULT_FINAL, DEFAULT_FONT, FONT_IDS, FONT_SWITCHING, FONTS, fontInfo, type FontKind } from "./fonts";
+import type { Geometry } from "./hero-data";
 import { matrix, metricsOf, place, svgWidth, viewBoxAttr, type Mode } from "./layout";
 import { DEFAULT_HERO, FACE_IDS, HERO_STORE } from "./prefs";
 import { variantMarkup } from "./variants";
@@ -23,11 +24,21 @@ export type FreeMoneyHeroProps = {
 const MODES: Mode[] = ["line", "stack"];
 /** Share of the screen's width each frame's SVG may take (hero.css keeps the same as a fallback). */
 const WIDTH_VW: Record<Mode, number> = { line: 88, stack: 88 };
+const DEFAULT_KIND = fontInfo(DEFAULT_FONT).kind;
+/**
+ * The first variant(s) rendered on the server. Where the end font can be chosen, both kinds' first faces are there and
+ * hero.css shows the one for the stage's data-first (the pre-paint script sets it from the saved choice); otherwise
+ * only the default's.
+ */
+const FIRST_KINDS: FontKind[] = FONT_SWITCHING ? [DEFAULT_KIND, DEFAULT_KIND === "serif" ? "sans" : "serif"] : [DEFAULT_KIND];
+/** End fonts whose first face is the "sans" one (for the pre-paint script). */
+const SANS_FONTS = FONTS.filter((f) => f.kind === "sans").map((f) => f.id);
 
 /**
  * Sections 1 and 2 of the Stipend v5 page, as one pinned stage: "Free money." is on screen from the first paint, holds,
- * spins through ~100 typefaces and letterings and lands on tall, stretched capitals ("FREE MONEY.", in outline by
- * default); scrolling warps it into "FOR EVERYONE." (the warp and the face style can be changed with the colour tuner).
+ * spins through ~100 typefaces and letterings and lands on the end font (Instrument Serif italic by default, solid);
+ * scrolling warps it into "For everyone." in the same font. The end font, the warp and the face style can be changed
+ * with the colour tuner (fonts.ts, prefs.ts).
  * It renders its own tall <section> (100svh + `pin` vh) with a sticky 100svh stage, so place it first on the page.
  */
 export function FreeMoneyHero({ pin = 200, heading = "h1", onProgress, className }: FreeMoneyHeroProps) {
@@ -60,7 +71,24 @@ export function FreeMoneyHero({ pin = 200, heading = "h1", onProgress, className
   return (
     <section ref={sectionRef} className={className ? `v5h ${className}` : "v5h"} style={{ "--hero-pin": `${pin}vh` } as CSSProperties}>
       {/* data-cycle is on from the server, so even a paint mid-stream shows the first variant, never the final face. */}
-      <div id={stageId} className="v5h-stage" data-face={DEFAULT_HERO.face} data-cycle="" suppressHydrationWarning>
+      <div
+        id={stageId}
+        className="v5h-stage"
+        data-face={DEFAULT_HERO.face}
+        data-font={DEFAULT_FONT}
+        data-first={DEFAULT_KIND}
+        data-cycle=""
+        suppressHydrationWarning
+      >
+        {/* First thing in the stage, before any of its layers is parsed, so no frame can show a layer the saved choices
+            would hide: pick the saved face style and end font (URL first) and note the time, so the engine's opening
+            hold counts from the first paint. Another end font than the default marks the stage data-font-wait, which
+            keeps the final face hidden until the engine has its outlines (never a flash of the default), and shows that
+            font's first cycle face. With reduced motion the final face shows at once (hero.css does the same without
+            JavaScript); if the engine has not started 6 s later (the script bundle failed), fall back to the final
+            face, unless another end font was chosen and the first face is still up: then that stays (the default
+            font would be a flash of the wrong end font if the engine is only slow, not failed). */}
+        <InlineScript html={prePaint(stageId)} />
         <Heading className="v5h-title">Free money. For everyone.</Heading>
         {MODES.map((mode) => (
           <svg
@@ -73,10 +101,17 @@ export function FreeMoneyHero({ pin = 200, heading = "h1", onProgress, className
             focusable="false"
           >
             <g className="v5h-wrap">
-              <g className="v5h-cycle" dangerouslySetInnerHTML={{ __html: variantMarkup(FIRST_VARIANT, mode, uid) }} />
-              <Phrase g={FINAL_FREE} mode={mode} className="v5h-free" />
-              <Phrase g={FINAL_FREE} mode={mode} className="v5h-fill" />
-              <Phrase g={FINAL_EVERYONE} mode={mode} className="v5h-every" />
+              <g
+                className="v5h-cycle"
+                dangerouslySetInnerHTML={{
+                  __html: FIRST_KINDS.map(
+                    (kind) => `<g data-first="${kind}">${variantMarkup(FIRST_BY_KIND[kind], mode, `${uid}${kind}`)}</g>`,
+                  ).join(""),
+                }}
+              />
+              <Phrase g={DEFAULT_FINAL.free} mode={mode} className="v5h-free" />
+              <Phrase g={DEFAULT_FINAL.free} mode={mode} className="v5h-fill" />
+              <Phrase g={DEFAULT_FINAL.every} mode={mode} className="v5h-every" />
             </g>
           </svg>
         ))}
@@ -85,14 +120,20 @@ export function FreeMoneyHero({ pin = 200, heading = "h1", onProgress, className
           <span />
         </span>
       </div>
-      {/* Right after the stage is parsed: pick the saved face style (URL first) and note the time, so the engine's opening
-          hold counts from the first paint. With reduced motion the final face shows at once (hero.css does the same
-          before this runs, and without JavaScript); if the engine has not started 6 s later (the script bundle failed),
-          fall back to the final face. */}
-      <InlineScript
-        html={`(function(){var e=document.getElementById(${JSON.stringify(stageId)});if(!e)return;var F=${JSON.stringify(FACE_IDS)};try{var u=new URLSearchParams(location.search).get("face"),s=JSON.parse(localStorage.getItem(${JSON.stringify(HERO_STORE)})||"null"),f=F.indexOf(u)>=0?u:s&&F.indexOf(s.face)>=0?s.face:null;if(f)e.setAttribute("data-face",f)}catch(x){}if(matchMedia("(prefers-reduced-motion: reduce)").matches){e.removeAttribute("data-cycle");return}e.setAttribute("data-t0",String(performance.now()));setTimeout(function(){if(!e.hasAttribute("data-engine"))e.removeAttribute("data-cycle")},6000)})()`}
-      />
     </section>
+  );
+}
+
+function prePaint(stageId: string) {
+  const fonts = FONT_SWITCHING
+    ? `var N=${JSON.stringify(FONT_IDS)},S=${JSON.stringify(SANS_FONTS)},n=p.get("font"),o=N.indexOf(n)>=0?n:s&&N.indexOf(s.font)>=0?s.font:null;if(o){e.setAttribute("data-first",S.indexOf(o)>=0?"sans":"serif");if(o!==${JSON.stringify(DEFAULT_FONT)})e.setAttribute("data-font-wait","")}`
+    : "";
+  return (
+    `(function(){var e=document.getElementById(${JSON.stringify(stageId)});if(!e)return;var F=${JSON.stringify(FACE_IDS)};` +
+    `try{var p=new URLSearchParams(location.search),u=p.get("face"),s=JSON.parse(localStorage.getItem(${JSON.stringify(HERO_STORE)})||"null"),` +
+    `f=F.indexOf(u)>=0?u:s&&F.indexOf(s.face)>=0?s.face:null;if(f)e.setAttribute("data-face",f);${fonts}}catch(x){}` +
+    `if(matchMedia("(prefers-reduced-motion: reduce)").matches)e.removeAttribute("data-cycle");else e.setAttribute("data-t0",String(performance.now()));` +
+    `setTimeout(function(){if(!e.hasAttribute("data-engine")&&!(e.hasAttribute("data-font-wait")&&e.hasAttribute("data-cycle"))){e.removeAttribute("data-cycle");e.removeAttribute("data-font-wait")}},6000)})()`
   );
 }
 

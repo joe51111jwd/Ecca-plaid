@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildSequence, CYCLE_MS, FIRST_VARIANT, HOLD_MS, startTimes } from "./cycle";
+import { buildSequence, CYCLE_MS, FIRST_BY_KIND, FIRST_VARIANT, firstVariant, HOLD_MS, LAST_BY_KIND, startTimes } from "./cycle";
+import { DEFAULT_FONT, FONT_IDS, FONTS, fontInfo } from "./fonts";
+import { VARIANT_KEYS } from "./hero-data";
 import { VARIANT_COUNT, variantIndex } from "./variants";
 
 /** A small deterministic generator so the shuffle is repeatable. */
@@ -11,23 +13,68 @@ function seeded(seed: number) {
   };
 }
 
+const SEEDS = [1, 7, 42, 99, 1234];
+const SANS_LIKE = ["archivo-black", "unbounded-black", "syne-extrabold", "bungee", "montserrat-alternates", "space-mono-bold"];
+const SERIF_LIKE = ["abril-fatface", "playfair-black-italic", "unifraktur-maguntia", "great-vibes", "pacifico", "dm-serif-italic", "fraunces-soft"];
+
 describe("buildSequence", () => {
-  it("plays every variant once, except the skipped ransom letterings", () => {
-    for (const seed of [1, 7, 42]) {
-      const seq = buildSequence(seeded(seed));
-      expect(seq[0]).toBe(FIRST_VARIANT);
-      expect(new Set(seq).size).toBe(seq.length);
-      expect(seq).not.toContain(variantIndex("ransom-3"));
-      expect(seq).not.toContain(variantIndex("ransom-11"));
-      expect(seq).toHaveLength(VARIANT_COUNT - 2);
+  it("plays every variant once, except the skipped ransom letterings, for every end font", () => {
+    for (const font of FONT_IDS)
+      for (const seed of SEEDS) {
+        const seq = buildSequence(font, seeded(seed));
+        expect(seq[0]).toBe(firstVariant(font));
+        expect(new Set(seq).size).toBe(seq.length);
+        expect(seq).not.toContain(variantIndex("ransom-3"));
+        expect(seq).not.toContain(variantIndex("ransom-11"));
+        expect(seq).toHaveLength(VARIANT_COUNT - 2);
+      }
+  });
+
+  it("holds a first face and plays a last face that contrast with the end font", () => {
+    expect(FIRST_VARIANT).toBe(firstVariant(DEFAULT_FONT));
+    expect(VARIANT_KEYS[FIRST_BY_KIND.serif]).toBe("archivo-black");
+    expect(VARIANT_KEYS[FIRST_BY_KIND.sans]).toBe("abril-fatface");
+    for (const font of FONT_IDS) {
+      const { kind } = fontInfo(font);
+      const opposite = kind === "serif" ? SANS_LIKE : SERIF_LIKE;
+      expect(opposite).toContain(VARIANT_KEYS[firstVariant(font)]);
+      for (const seed of SEEDS) {
+        const seq = buildSequence(font, seeded(seed));
+        const last = VARIANT_KEYS[seq[seq.length - 1]];
+        expect(LAST_BY_KIND[kind]).toContain(last);
+        expect(opposite).toContain(last);
+      }
     }
   });
 
-  it("never plays a tall condensed face just before the tall condensed final", () => {
-    for (const seed of [1, 7, 42, 99]) {
-      const tail = buildSequence(seeded(seed)).slice(-5);
+  it("never plays the end font's look-alikes near the landing", () => {
+    for (const { id, lookalikes } of FONTS) {
+      const alike = lookalikes.map(variantIndex).filter((i) => i >= 0);
+      expect(alike.length).toBeGreaterThan(0);
+      for (const seed of SEEDS) {
+        const tail = buildSequence(id, seeded(seed)).slice(-12);
+        for (const i of alike) expect(tail, `${id}: ${VARIANT_KEYS[i]}`).not.toContain(i);
+      }
+    }
+  });
+
+  it("names only look-alikes that exist in the cycle", () => {
+    for (const { lookalikes } of FONTS) for (const key of lookalikes) expect(VARIANT_KEYS).toContain(key);
+  });
+
+  it("never plays a tall condensed face just before Anton", () => {
+    for (const seed of SEEDS) {
+      const tail = buildSequence("anton", seeded(seed)).slice(-5);
       for (const key of ["anton", "bebas-neue", "league-gothic", "tall"]) expect(tail).not.toContain(variantIndex(key));
     }
+  });
+
+  it("never plays a Didone just before Bodoni", () => {
+    for (const font of ["bodoni-italic", "bodoni-caps"] as const)
+      for (const seed of SEEDS) {
+        const tail = buildSequence(font, seeded(seed)).slice(-5);
+        for (const key of ["bodoni-moda", "abril-fatface", "playfair-black-italic"]) expect(tail).not.toContain(variantIndex(key));
+      }
   });
 });
 

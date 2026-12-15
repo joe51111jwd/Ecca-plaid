@@ -1,0 +1,900 @@
+/*
+ * The live phone screen. `.ps` covers the film stage; `.ps-quad` is the display (402 x 874 CSS px at zoom 3) and is
+ * placed on the rendered glass every frame with a matrix3d (see PhoneScreen.tsx). Everything inside is laid out in
+ * the display's own px. Stipend colours come from the page's --v5-* variables, so the colour tuner reaches here too.
+ */
+
+.ps {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ps-quad {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(402px * var(--ps-zoom, 3));
+  height: calc(874px * var(--ps-zoom, 3));
+  transform-origin: 0 0;
+  display: none;
+  backface-visibility: hidden;
+}
+
+.ps-ui {
+  --ps-blue: var(--v5-blue, #3a7bff);
+  --ps-green: var(--v5-green, #91fc53);
+  --ps-ink: var(--v5-dark, #000);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 402px;
+  height: 874px;
+  zoom: var(--ps-zoom, 3);
+  overflow: hidden;
+  /* fixed size, nothing inside affects the page: keeps the per-frame style work inside the screen */
+  contain: strict;
+  /* the display's corner radius, from the model: 0.14045 of its width */
+  border-radius: 56.46px;
+  background: #000;
+  color: #15171b;
+  font-family: var(--v5-sans);
+  font-kerning: normal;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
+  line-height: normal;
+  letter-spacing: normal;
+  text-align: left;
+}
+
+.ps-ui *,
+.ps-ui *::before,
+.ps-ui *::after {
+  box-sizing: border-box;
+}
+
+.ps-ui svg {
+  display: block;
+}
+
+.ps-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 402px;
+  height: 874px;
+  overflow: hidden;
+}
+
+/* ---- status bar, island, home indicator ---- */
+
+.ps-sb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 402px;
+  height: 54px;
+  color: #0b0b0b;
+}
+
+.ps-sb svg {
+  fill: currentColor;
+}
+
+.ps-time {
+  position: absolute;
+  left: 0;
+  width: 138px;
+  top: 19px;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 22px;
+}
+
+.ps-icons {
+  position: absolute;
+  left: 292px;
+  top: 22px;
+  height: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The Dynamic Island: a hole in the rendered display, so the screen draws it (black pill, from the model). */
+.ps-island {
+  position: absolute;
+  left: 157.36px;
+  top: 13.23px;
+  width: 86.58px;
+  height: 33.93px;
+  border-radius: 17px;
+  background: #000;
+}
+
+.ps-home {
+  position: absolute;
+  left: 134px;
+  top: 861px;
+  width: 134px;
+  height: 5px;
+  border-radius: 3px;
+  background: #0b0b0b;
+}
+
+/* Glass: a soft sheen that slides as the phone turns (PhoneScreen sets --ps-glare-x / --ps-glare-a). */
+.ps-glare {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    118deg,
+    transparent 0%,
+    transparent calc(var(--ps-glare-x, 50%) - 22%),
+    rgba(255, 255, 255, 0.5) var(--ps-glare-x, 50%),
+    transparent calc(var(--ps-glare-x, 50%) + 22%),
+    transparent 100%
+  );
+  opacity: var(--ps-glare-a, 0);
+  mix-blend-mode: soft-light;
+}
+
+/* ---- Kestrel Learning checkout (the business's own light web page) ---- */
+
+.ps-page {
+  transform-origin: 201px 649px;
+  background: #fff;
+  color: #15171b;
+}
+
+.ps-url {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 56px;
+  height: 18px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #5e6168;
+  letter-spacing: -0.005em;
+}
+
+.ps-url svg {
+  fill: #5e6168;
+}
+
+.ps-biz {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 96px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.ps-klogo {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 9px;
+  background: #1c2a27;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ps-klogo svg {
+  fill: #fff;
+}
+
+.ps-bizname {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ps-secure {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 500;
+  color: #6a6d74;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ps-secure svg {
+  fill: #6a6d74;
+}
+
+.ps-hair {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: #ebe8e2;
+}
+
+.ps-co-title {
+  position: absolute;
+  left: 24px;
+  top: 170px;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 40px;
+}
+
+.ps-co-steps {
+  position: absolute;
+  left: 24px;
+  top: 212px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #6a6d74;
+}
+
+.ps-order {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 248px;
+  border: 1px solid #e6e3dc;
+  border-radius: 16px;
+  padding: 18px 18px 16px;
+}
+
+.ps-o-item {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 24px;
+}
+
+.ps-o-sub {
+  margin-top: 6px;
+  font-size: 15px;
+  font-weight: 500;
+  color: #4d5057;
+  line-height: 20px;
+}
+
+.ps-o-sub2 {
+  margin-top: 2px;
+  font-size: 15px;
+  color: #6a6d74;
+  line-height: 20px;
+}
+
+.ps-o-line {
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid #efece6;
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+  color: #4d5057;
+  line-height: 20px;
+}
+
+.ps-o-line b {
+  font-weight: 600;
+  color: #15171b;
+}
+
+.ps-total {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 428px;
+}
+
+.ps-t-label {
+  font-size: 16px;
+  font-weight: 600;
+  color: #6a6d74;
+  line-height: 20px;
+}
+
+.ps-t-amt {
+  margin-top: 2px;
+  font-size: 58px;
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  line-height: 64px;
+}
+
+.ps-t-note {
+  margin-top: 4px;
+  font-size: 14px;
+  color: #6a6d74;
+  line-height: 19px;
+}
+
+.ps-pay-q {
+  position: absolute;
+  left: 24px;
+  top: 584px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #15171b;
+  line-height: 20px;
+}
+
+/* The button the film is about. ui.ts drives the press (scale, push, shadow, shade). */
+.ps-pay {
+  position: absolute;
+  left: 24px;
+  width: 354px;
+  top: 614px;
+  height: 70px;
+  border-radius: 16px;
+  background: var(--ps-blue);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  transform-origin: 50% 50%;
+  box-shadow:
+    0 14px 28px -10px color-mix(in oklab, var(--ps-blue) 70%, transparent),
+    0 4px 0 0 color-mix(in oklab, var(--ps-blue), #000 28%);
+}
+
+.ps-pay svg {
+  fill: #fff;
+  height: 27px;
+  width: auto;
+  margin-top: -3px;
+}
+
+.ps-pay-alt {
+  position: absolute;
+  left: 24px;
+  width: 354px;
+  top: 696px;
+  height: 56px;
+  border-radius: 16px;
+  border: 1px solid #dedad2;
+  color: #33363c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+
+.ps-pay-legal {
+  position: absolute;
+  left: 44px;
+  right: 44px;
+  top: 772px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #8a8d93;
+  line-height: 17px;
+}
+
+.ps-dim {
+  background: #06080d;
+  opacity: 0;
+}
+
+/* ---- the Stipend sheet (twice: on blue, and on green once paid) ---- */
+
+.ps-sheet {
+  --fg: #fff;
+  --muted: rgba(255, 255, 255, 0.74);
+  --line: rgba(255, 255, 255, 0.22);
+  --chip: rgba(255, 255, 255, 0.14);
+  position: absolute;
+  left: 0;
+  top: 84px;
+  width: 402px;
+  height: 790px;
+  color: var(--fg);
+  background: var(--ps-blue);
+  border-radius: 34px 34px 0 0;
+  transform: translateY(800px);
+}
+
+.ps-paid {
+  background: var(--ps-green);
+  visibility: hidden;
+}
+
+.ps-paid .ps-sb {
+  color: var(--ps-ink);
+}
+
+.ps-paid .ps-home {
+  background: var(--ps-ink);
+}
+
+.ps-paid .ps-sheet {
+  --fg: var(--ps-ink);
+  --muted: color-mix(in oklab, var(--ps-ink) 64%, transparent);
+  --line: color-mix(in oklab, var(--ps-ink) 17%, transparent);
+  --chip: color-mix(in oklab, var(--ps-ink) 9%, transparent);
+  background: transparent;
+}
+
+.ps-grab {
+  position: absolute;
+  left: 182px;
+  top: 7px;
+  width: 38px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--fg);
+  opacity: 0.32;
+}
+
+.ps-head {
+  position: absolute;
+  left: 28px;
+  right: 24px;
+  top: 26px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+}
+
+.ps-wm {
+  height: 30px;
+  width: auto;
+  fill: var(--fg);
+}
+
+.ps-close {
+  margin-left: auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  background: var(--chip);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ps-close svg {
+  stroke: var(--fg);
+  stroke-width: 2;
+  stroke-linecap: round;
+  fill: none;
+  opacity: 0.85;
+}
+
+.ps-label {
+  position: absolute;
+  left: 28px;
+  top: 90px;
+  font-size: 17px;
+  font-weight: 550;
+  color: var(--muted);
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.ps-label[data-l="left"] {
+  opacity: 0;
+}
+
+.ps-amount {
+  position: absolute;
+  left: 24px;
+  top: 116px;
+  font-size: 72px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  display: flex;
+  align-items: flex-start;
+  white-space: nowrap;
+  font-variant-numeric: normal;
+}
+
+/* Clip only vertically: the heavy figures' ink is wider than their advance. */
+.ps-ch,
+.ps-slot {
+  display: block;
+  height: 1.08em;
+  overflow-x: visible;
+  overflow-y: clip;
+  position: relative;
+}
+
+.ps-dg {
+  display: block;
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 1.08em;
+  text-align: center;
+}
+
+.ps-item {
+  position: absolute;
+  left: 28px;
+  top: 204px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 21px;
+  white-space: nowrap;
+}
+
+.ps-bd {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  height: 30px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 17px;
+  line-height: 22px;
+  opacity: 0;
+}
+
+.ps-bd .l {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.ps-bd .v {
+  font-weight: 600;
+}
+
+.ps-bd-div {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  height: 1px;
+  background: var(--line);
+  opacity: 0;
+  transform-origin: 0 0;
+}
+
+.ps-bd-you {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  height: 48px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  opacity: 0;
+}
+
+.ps-bd-you .l {
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.ps-bd-you .v {
+  font-size: 42px;
+  font-weight: 900;
+  letter-spacing: -0.035em;
+}
+
+/* Low on the sheet, where the camera is when the sheet arrives. */
+.ps-fund {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 478px;
+  height: 136px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.ps-f-search {
+  position: absolute;
+  left: 18px;
+  right: 16px;
+  top: 0;
+  height: 136px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+}
+
+.ps-f-search .t {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.ps-f-search .s {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.ps-f-found {
+  opacity: 0;
+}
+
+.ps-f-row {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 16px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ps-f-mono {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  background: var(--chip);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  flex: none;
+}
+
+.ps-f-name {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  line-height: 22px;
+}
+
+.ps-f-sub {
+  font-size: 14.5px;
+  color: var(--muted);
+  line-height: 19px;
+  margin-top: 2px;
+}
+
+.ps-f-div {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 76px;
+  height: 1px;
+  background: var(--line);
+}
+
+.ps-f-bal {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 88px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ps-f-bal .l {
+  font-size: 15px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.ps-f-bal .v {
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.ps-f-scan {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 120px;
+  height: 2px;
+  background: var(--fg);
+  opacity: 0;
+}
+
+.ps-btn {
+  position: absolute;
+  left: 24px;
+  width: 354px;
+  top: 644px;
+  height: 66px;
+  border-radius: 16px;
+  transform-origin: 50% 50%;
+}
+
+.ps-btn-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+}
+
+.ps-lab {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  color: var(--ps-blue);
+}
+
+.ps-paid .ps-btn-bg {
+  background: color-mix(in oklab, var(--ps-green), #000 9%);
+}
+
+.ps-paid .ps-lab {
+  color: var(--ps-ink);
+}
+
+.ps-paid .ps-lab[data-lab="confirm"] {
+  opacity: 0;
+}
+
+.ps-paid .ps-lab[data-lab="done"] {
+  color: var(--ps-green);
+  opacity: 0;
+}
+
+.ps-fine {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 724px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 18px;
+}
+
+/* paid layout */
+
+.ps-p-check {
+  position: absolute;
+  left: 28px;
+  top: 76px;
+  width: 46px;
+  height: 46px;
+  opacity: 0;
+  transform-origin: 23px 23px;
+}
+
+.ps-p-check circle {
+  fill: var(--ps-ink);
+}
+
+.ps-p-check path {
+  stroke: var(--ps-green);
+}
+
+.ps-p-head {
+  position: absolute;
+  left: 28px;
+  top: 300px;
+  font-size: 36px;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: 42px;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.ps-p-sub {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  top: 348px;
+  font-size: 19px;
+  font-weight: 550;
+  color: var(--muted);
+  line-height: 25px;
+  opacity: 0;
+}
+
+.ps-p-rec {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  top: 428px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  opacity: 0;
+}
+
+.ps-p-rec .r {
+  height: 40px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 15.5px;
+}
+
+.ps-p-rec .r + .r {
+  border-top: 1px solid var(--line);
+}
+
+.ps-p-rec .l {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.ps-p-rec .v {
+  font-weight: 600;
+}
+
+.ps-p-biz {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  top: 538px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  opacity: 0;
+}
+
+.ps-p-biz .ps-klogo {
+  background: var(--ps-ink);
+}
+
+.ps-p-biz .ps-klogo svg {
+  fill: var(--ps-green);
+}
+
+.ps-p-biz .t1 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 21px;
+}
+
+.ps-p-biz .t2 {
+  font-size: 15px;
+  color: var(--muted);
+  line-height: 20px;
+  margin-top: 2px;
+}
+
+/* ---- debug overlay (?debug=track) ---- */
+
+.ps-debug {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  font:
+    600 12px/1 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+}
+
+/* Behind the checkout page, so its thud never shows a black edge. */
+.ps-layer[data-layer="a"] {
+  background: #fff;
+}

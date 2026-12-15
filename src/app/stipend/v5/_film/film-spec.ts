@@ -12,14 +12,12 @@ export type FilmSpec = {
   portrait?: FilmSpec;
 };
 
-export const PHONE: FilmSpec = {
-  name: "phone",
-  count: 269,
-  width: 1600,
-  height: 900,
-  base: "/stipend/v5",
-  portrait: { name: "phone-m", count: 269, width: 900, height: 1600, base: "/stipend/v5" },
-};
+/**
+ * The iPhone film: 320 frames, with a display track (phone-track.json) for the live screen. The frames on disk are
+ * the 1280 x 720 preview; full-quality frames of the same count and aspect can replace them by changing the size
+ * here. No portrait cut yet: the old one belongs to a different camera move, so portrait screens use these frames.
+ */
+export const PHONE: FilmSpec = { name: "phone", count: 320, width: 1280, height: 720, base: "/stipend/v5" };
 export const LAPTOP: FilmSpec = { name: "laptop", count: 205, width: 1600, height: 900, base: "/stipend/v5" };
 
 export function frameUrl(f: FilmSpec, i: number) {

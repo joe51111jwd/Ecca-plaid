@@ -10,12 +10,14 @@ import {
 import {
   DEFAULT_HERO,
   FACES,
+  FONTS,
   HERO_PREFS_EVENT,
   readHeroPrefs,
   replayHero,
   WARPS,
   writeHeroPrefs,
   type FaceId,
+  type FontId,
   type HeroPrefs,
   type WarpId,
 } from "../_hero/prefs";
@@ -31,9 +33,9 @@ import {
 } from "./palette";
 
 /*
- * A testing tool: change the page colours live, and the hero's warp and face style. Choices are kept in this
- * browser's localStorage only (the hero also takes ?warp= and ?face= from the URL). Hidden on the production
- * deployment.
+ * A testing tool: change the page colours live, and the hero's end font, warp and face style. Choices are kept in
+ * this browser's localStorage only (the hero also takes ?font=, ?warp= and ?face= from the URL). Hidden on the
+ * production deployment.
  */
 
 const STORE = "stipend-v5-colors";
@@ -118,6 +120,7 @@ export function ColorTuner() {
     writeHeroPrefs({ ...hero, ...next });
   const changed =
     PALETTE.some(({ key }) => colors[key] !== DEFAULT_COLORS[key]) ||
+    hero.font !== DEFAULT_HERO.font ||
     hero.warp !== DEFAULT_HERO.warp ||
     hero.face !== DEFAULT_HERO.face;
 
@@ -217,6 +220,23 @@ export function ColorTuner() {
           </p>
           <div className="v5-tuner-head v5-tuner-head--sub">
             <span>Hero</span>
+          </div>
+          <div className="v5-tuner-field">
+            <label className="v5-tuner-label" htmlFor={`${panelId}-font`}>
+              End font
+            </label>
+            <select
+              id={`${panelId}-font`}
+              className="v5-tuner-select"
+              value={hero.font}
+              onChange={(e) => setHero({ font: e.target.value as FontId })}
+            >
+              {FONTS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="v5-tuner-field">
             <label className="v5-tuner-label" htmlFor={`${panelId}-warp`}>
