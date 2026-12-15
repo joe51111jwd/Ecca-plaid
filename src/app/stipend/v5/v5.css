@@ -151,6 +151,25 @@
   text-align: center;
 }
 
+/* Holds its screen for about one and a half extra screens of scrolling. */
+.v5-say--hold {
+  display: block;
+  min-height: 250svh;
+  padding: 0;
+}
+
+.v5-say-pin {
+  position: sticky;
+  top: 0;
+  min-height: 100svh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: clamp(20px, 3svh, 36px);
+  padding: 12svh 24px;
+  text-align: center;
+}
+
 .v5-say-big {
   margin: 0;
   font-size: clamp(56px, 11vw, 220px);
@@ -177,8 +196,8 @@
   min-height: 60px;
   padding: 0 34px;
   border-radius: 999px;
-  background: var(--v5-green);
-  color: var(--v5-dark);
+  background: var(--v5-blue);
+  color: var(--v5-light);
   font-size: 19px;
   font-weight: 700;
   letter-spacing: -0.01em;

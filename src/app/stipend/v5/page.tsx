@@ -90,13 +90,16 @@ export default function StipendV5Page() {
         </p>
       </Film>
 
-      <section className="v5-say" aria-labelledby="v5-date">
-        <h2 id="v5-date" className="v5-say-big" data-reveal>
-          January 1, 2027.
-        </h2>
-        <p className="v5-say-small" data-reveal>
-          ECCA scholarships begin. Take them at checkout from day one.
-        </p>
+      {/* Tall section with a sticky inner screen, so the date holds instead of scrolling straight past. */}
+      <section className="v5-say v5-say--hold" aria-labelledby="v5-date">
+        <div className="v5-say-pin">
+          <h2 id="v5-date" className="v5-say-big" data-reveal>
+            January 1, 2027.
+          </h2>
+          <p className="v5-say-small" data-reveal>
+            ECCA scholarships begin. Take them at checkout from day one.
+          </p>
+        </div>
       </section>
 
       <section className="v5-say v5-say--end" aria-labelledby="v5-join">
