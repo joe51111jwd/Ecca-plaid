@@ -40,6 +40,14 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // The short public link (stipend-v5.vercel.app) opens the Stipend page at its root.
+  async rewrites() {
+    return {
+      beforeFiles: [{ source: "/", has: [{ type: "host", value: "stipend-v5.vercel.app" }], destination: "/stipend/v5" }],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   async headers() {
     return [
       // Embeddable surfaces may be framed by partner sites; everything else may not.
