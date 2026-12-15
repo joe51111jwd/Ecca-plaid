@@ -7,10 +7,13 @@
  *   "line"  one line, the cap band centred on (0, 0). Used on landscape screens.
  *   "stack" two lines ("Free" over "money."), the widest line 2000 wide, the block centred on (0, 0). Used on
  *           portrait screens, where a single line would be only ~11% of the width tall.
+ *
+ * The final face (tall, condensed capitals) is much taller than the cycle's variants, which are sized against a
+ * reference face (CYCLE_REF), so the frames are sized for the final face and the cycle sits inside them.
  */
 
 import type { Geometry } from "./hero-data";
-import { FINAL_FREE } from "./hero-data";
+import { CYCLE_REF, FINAL_EVERYONE, FINAL_FREE } from "./hero-data";
 
 export type Mode = "line" | "stack";
 
@@ -20,14 +23,14 @@ export const STACK_QUERY = "(max-aspect-ratio: 4/5)";
 /** Width of the frame in data units (= the final face's ink width). */
 export const FRAME_W = 2000;
 /** Baseline-to-baseline distance of the stack, in cap heights. */
-const STACK_PITCH = 1.12;
+const STACK_PITCH = 1.1;
 /**
  * Least clear space between the ink of line 1 and the ink of line 2, in cap heights. Faces whose lowercase are as tall
  * as their caps (Syncopate, Bungee, Monofett) or whose letters grow along the word (crescendo) would otherwise touch
- * or overlap at STACK_PITCH; the final face is far from this limit, so its stack is unchanged.
+ * or overlap at STACK_PITCH. The final face is all capitals, so its two lines keep exactly STACK_PITCH.
  */
 const STACK_MIN_GAP = 0.2;
-/** A variant's cap height may be at most this many times the final face's in the stack (as in the generator). */
+/** A variant's cap height may be at most this many times the reference face's in the stack (as in the generator). */
 const STACK_CAP_MAX = 1.6;
 
 /** A word's placement: x' = s * x + tx, y' = s * y + ty. */
@@ -55,20 +58,18 @@ function stackScale(m: Metrics, capLimit: number) {
   return Math.min(FRAME_W / w, capLimit / m.cap);
 }
 
-const FINAL_M = metricsOf(FINAL_FREE);
-/** The final face's cap height in each frame. */
-export const FINAL_CAP: Record<Mode, number> = {
-  line: FINAL_M.cap,
-  stack: FINAL_M.cap * stackScale(FINAL_M, Infinity),
-};
-
-export function place(m: Metrics, mode: Mode): Placement {
+/**
+ * Lays out a phrase in `mode`. Cycle variants (the default) are held to a cap height relative to the reference face
+ * in the stack; the final phrases (`final`) always fill the frame's width.
+ */
+export function place(m: Metrics, mode: Mode, final = false): Placement {
   if (mode === "line") {
     const t: Place = [1, 0, m.cap / 2];
     return { a: t, b: t };
   }
-  const s = stackScale(m, FINAL_CAP.stack * STACK_CAP_MAX);
-  const pitch = Math.max(m.cap * STACK_PITCH, m.ay1 - m.by0 + m.cap * STACK_MIN_GAP);
+  const s = stackScale(m, final ? Infinity : CYCLE_REF[1] * STACK_CAP_MAX);
+  // capitals on both lines: the final face keeps to STACK_PITCH (its ink gap is STACK_PITCH - 1 cap heights)
+  const pitch = Math.max(m.cap * STACK_PITCH, m.ay1 - m.by0 + m.cap * (final ? STACK_PITCH - 1 : STACK_MIN_GAP));
   const y1 = (m.cap - pitch) / 2; // baseline of line 1, block centred on the caps of line 1 .. baseline of line 2
   return {
     a: [s, (-s * (m.ax0 + m.ax1)) / 2, s * y1],
@@ -76,11 +77,30 @@ export function place(m: Metrics, mode: Mode): Placement {
   };
 }
 
+/** The tallest cap height of the two final phrases in each frame. */
+export const FINAL_CAP: Record<Mode, number> = {
+  line: Math.max(FINAL_FREE[10], FINAL_EVERYONE[10]),
+  stack: Math.max(...[FINAL_FREE, FINAL_EVERYONE].map((g) => place(metricsOf(g), "stack", true).a[0] * g[10])),
+};
+
+/** Height of the final face's ink block in each frame, in data units: the caps, or two lines of caps. */
+const INK_H: Record<Mode, number> = { line: FINAL_CAP.line, stack: FINAL_CAP.stack * (1 + STACK_PITCH) };
+
 /** The SVG viewBox of each frame: the frame's width, and a height that holds the final face with room around it. */
 export const VIEWBOX: Record<Mode, readonly [number, number, number, number]> = {
-  line: [-FRAME_W / 2, -FINAL_CAP.line, FRAME_W, FINAL_CAP.line * 2],
-  stack: [-FRAME_W / 2, -FINAL_CAP.stack * (1 + STACK_PITCH) * 0.75, FRAME_W, FINAL_CAP.stack * (1 + STACK_PITCH) * 1.5],
+  line: [-FRAME_W / 2, -INK_H.line, FRAME_W, INK_H.line * 2],
+  stack: [-FRAME_W / 2, -INK_H.stack * 0.75, FRAME_W, INK_H.stack * 1.5],
 };
+
+/**
+ * Most of the screen's height the final face's ink may take, per frame. With the width share in hero.css this sets the
+ * SVG's width: min(share of the width, this share of the height turned into a width).
+ */
+const MAX_INK_SVH: Record<Mode, number> = { line: 0.6, stack: 0.66 };
+
+/** CSS width of each frame's SVG: as wide as hero.css allows, but never taller than MAX_INK_SVH of the screen. */
+export const svgWidth = (mode: Mode, vw: number) =>
+  `min(${vw}vw, ${Math.round(((MAX_INK_SVH[mode] * FRAME_W) / INK_H[mode]) * 10000) / 100}svh)`;
 
 export const viewBoxAttr = (mode: Mode) => VIEWBOX[mode].map((v) => Math.round(v * 10) / 10).join(" ");
 

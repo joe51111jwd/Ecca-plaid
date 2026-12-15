@@ -3,7 +3,7 @@
  * them at runtime for testing (saved in localStorage, never sent anywhere).
  */
 export const PALETTE = [
-  { key: "--v5-blue", label: "Hero blue", value: "#2164ff" },
+  { key: "--v5-blue", label: "Hero blue", value: "#3a7bff" },
   { key: "--v5-black", label: "Device black", value: "#000000" },
   { key: "--v5-green", label: "Paid green", value: "#91fc53" },
   { key: "--v5-light", label: "Text on dark", value: "#ffffff" },
@@ -14,6 +14,17 @@ export type PaletteKey = (typeof PALETTE)[number]["key"];
 export type Colors = Record<PaletteKey, string>;
 
 export const DEFAULT_COLORS = Object.fromEntries(PALETTE.map((p) => [p.key, p.value])) as Colors;
+
+/** Quick picks shown under a colour's row in the tuner. */
+export const SWATCHES: Partial<Record<PaletteKey, readonly { value: string; label: string }[]>> = {
+  "--v5-blue": [
+    { value: "#2164ff", label: "previous" },
+    { value: "#2f6eff", label: "a touch brighter" },
+    { value: "#3a7bff", label: "default" },
+    { value: "#4d8aff", label: "brighter" },
+    { value: "#0a84ff", label: "system blue" },
+  ],
+};
 
 const HEX = /^#?([0-9a-f]{6})$/i;
 

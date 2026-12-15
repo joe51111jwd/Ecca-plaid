@@ -1,12 +1,13 @@
 /*
- * Stipend v5 hero: "Free money." font cycle and the line-bending morph to "For everyone.".
+ * Stipend v5 hero: "Free money." font cycle, the tall final face, and the warp to "For everyone.".
  * The engine (engine.ts) switches layers with data attributes on .v5h-stage; nothing here animates on its own
- * except the scroll hint.
+ * except the scroll hint and the "outline -> solid" fill.
  */
 
 .v5h {
-  --hero-ground: #2164ff;
+  --hero-ground: #3a7bff;
   --hero-ink: #ffffff;
+  --hero-accent: #91fc53;
   --hero-pin: 200vh;
   position: relative;
   height: calc(100svh + var(--hero-pin));
@@ -14,6 +15,8 @@
 }
 
 .v5h-stage {
+  /* outline stroke; the engine sets it from the face's size on screen */
+  --hero-stroke: clamp(1.75px, 0.34vw, 7px);
   position: sticky;
   top: 0;
   height: 100svh;
@@ -33,13 +36,14 @@
   font-family: "Schibsted Grotesk Variable", "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
 }
 
-/* The words: one line on landscape screens, stacked on portrait ones (keep in sync with STACK_QUERY). */
+/* The words: one line on landscape screens, stacked on portrait ones (keep in sync with STACK_QUERY). The component
+   sets each SVG's width inline (a share of the width, capped by the height); these are the fallbacks. */
 .v5h-svg {
   position: absolute;
   left: 50%;
   top: 50%;
   display: block;
-  width: 84vw;
+  width: 88vw;
   height: auto;
   overflow: visible;
   transform: translate(-50%, -50%);
@@ -48,7 +52,7 @@
 
 .v5h-svg[data-mode="stack"] {
   display: none;
-  width: 86vw;
+  width: 88vw;
 }
 
 @media (max-aspect-ratio: 4/5) {
@@ -60,10 +64,37 @@
   }
 }
 
-/* Layers. Without JavaScript (or with reduced motion) only the final face shows. */
+/* Layers. The server renders data-cycle, so the first paint shows the cycle's first variant; without JavaScript or with
+   reduced motion (rules at the end) only the final face shows. */
 .v5h-cycle,
-.v5h-every {
+.v5h-every,
+.v5h-fill {
   visibility: hidden;
+}
+
+/* The final face: an outline ("outline", and "outline-solid" until it fills), or solid. */
+.v5h-stage[data-face="outline"] :is(.v5h-free, .v5h-every) path,
+.v5h-stage[data-face="outline-solid"] .v5h-free path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--hero-stroke);
+  stroke-linejoin: miter;
+  vector-effect: non-scaling-stroke;
+}
+
+/* "Outline -> solid": a solid copy over the outline, revealed from the baseline up once the engine sets data-filled. */
+.v5h-stage[data-face="outline-solid"]:not([data-cycle]):not([data-phase="every"]) .v5h-fill {
+  visibility: visible;
+}
+
+.v5h-fill {
+  clip-path: inset(100% 0 0 0);
+}
+
+.v5h-stage[data-filled] .v5h-fill,
+.v5h-stage:not([data-engine]) .v5h-fill {
+  clip-path: inset(0 0 0 0);
+  transition: clip-path 0.75s cubic-bezier(0.7, 0, 0.18, 1);
 }
 
 .v5h-stage[data-cycle] .v5h-cycle {
@@ -82,7 +113,7 @@
   visibility: visible;
 }
 
-.v5h-stage[data-phase="fade"] .v5h-free {
+.v5h-stage[data-phase="fade"] :is(.v5h-free, .v5h-fill) {
   opacity: var(--hero-out, 1);
 }
 
@@ -147,7 +178,31 @@
   }
 }
 
+@media (scripting: none) {
+  .v5h-stage[data-cycle] .v5h-cycle {
+    visibility: hidden;
+  }
+
+  .v5h-stage[data-cycle] .v5h-free,
+  .v5h-stage[data-face="outline-solid"] .v5h-fill {
+    visibility: visible;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .v5h-stage[data-cycle]:not([data-engine]) .v5h-cycle {
+    visibility: hidden;
+  }
+
+  .v5h-stage[data-cycle]:not([data-engine]) .v5h-free,
+  .v5h-stage[data-face="outline-solid"]:not([data-engine]) .v5h-fill {
+    visibility: visible;
+  }
+
+  .v5h-stage[data-filled] .v5h-fill {
+    transition: none;
+  }
+
   .v5h-hint > span {
     animation: none;
     transform: none;

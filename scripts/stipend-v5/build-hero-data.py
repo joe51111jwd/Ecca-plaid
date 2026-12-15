@@ -13,13 +13,16 @@ What it does
     TrueType subset of a few KB, and refuses any file whose name table does not carry the OFL or Apache licence.
   * Shapes "Free money." with HarfBuzz (kerning, ligatures, contextual forms) and draws the outlines with fontTools.
   * Normalises every variant to one frame: the one-line ink width is TARGET_W units (capped so very condensed faces
-    do not grow taller than CAP_MAX x the final face's cap height), centred on x = 0, baseline on y = 0, y down.
+    do not grow taller than CAP_MAX x the reference face's cap height), centred on x = 0, baseline on y = 0, y down.
   * Builds the abstract letterings: geometry transforms (stretch, squeeze, jumbled, wave, ransom), and coarse
     bitmaps of the words that the runtime draws as LED dots, pixels, halftone and so on.
   * Writes everything as one TypeScript module of compact relative SVG path strings (integer units).
 
-The final face, Schibsted Grotesk 900 at -0.035em tracking, is instanced from the @fontsource-variable package the
-site itself loads, so the paths match the web font exactly. It is written with one decimal of precision.
+The final face is League Gothic at its narrowest width (wdth 75), set in capitals ("FREE MONEY." and "FOR EVERYONE."),
+opened up a little and stretched FINAL_STRETCH times taller, instanced from the @fontsource-variable package (SIL OFL).
+It is written with one decimal of precision. The cycle keeps its own scale: every variant is sized against Schibsted
+Grotesk 900 (the page's text face, from its @fontsource-variable package), as before, so swapping the final face
+never makes the cycle grow; CYCLE_REF carries that reference to the runtime layout.
 """
 
 from __future__ import annotations
@@ -51,15 +54,20 @@ from hero_fonts import FONTS  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "node_modules" / ".cache" / "stipend-v5-fonts"
 OUT = ROOT / "src" / "app" / "stipend" / "v5" / "_hero" / "hero-data.ts"
-FINAL_WOFF2 = ROOT / "node_modules" / "@fontsource-variable" / "schibsted-grotesk" / "files" / "schibsted-grotesk-latin-wght-normal.woff2"
+FINAL_WOFF2 = ROOT / "node_modules" / "@fontsource-variable" / "league-gothic" / "files" / "league-gothic-latin-wdth-normal.woff2"
+REF_WOFF2 = ROOT / "node_modules" / "@fontsource-variable" / "schibsted-grotesk" / "files" / "schibsted-grotesk-latin-wght-normal.woff2"
 
 TEXT = "Free money."
 TEXT_B = "For everyone."
+FINAL_A = "FREE MONEY."
+FINAL_B = "FOR EVERYONE."
 TARGET_W = 2000.0  # one-line ink width of every variant, in data units
-CAP_MAX = 1.6  # a variant's cap height may be at most this many times the final face's
-FINAL_TRACKING = -0.035  # em
-# pair corrections on top of the tight tracking: at -0.035em the arm of "r" runs into the top of "y"
-FINAL_PAIRS = {"ry": 0.03}
+CAP_MAX = 1.6  # a variant's cap height may be at most this many times the reference face's
+FINAL_AXES = {"wdth": 75}  # League Gothic's narrowest cut
+FINAL_STRETCH = 1.4  # the final face is drawn this many times taller than the font
+FINAL_TRACKING = 0.035  # em: room between the letters, so outlines drawn with a heavy stroke never touch
+FINAL_PAIRS: dict[str, float] = {}
+REF_TRACKING = -0.035  # em: the reference face as the page sets it
 # Solid, legible faces for the "ransom note" letterings (one letter from each)
 RANSOM_POOL = [
     "playfair-black-italic", "abril-fatface", "bodoni-moda", "gloock", "fraunces-soft", "gravitas-one", "alfa-slab-one",
@@ -534,15 +542,22 @@ def wire_markers(contours: list[Contour], size: float = 9.0) -> tuple[str, str]:
 # Main
 
 
-def final_font_bytes() -> bytes:
+def instance_bytes(path: Path, axes: dict[str, float]) -> bytes:
     import io
 
-    f = TTFont(str(FINAL_WOFF2))
-    inst = instancer.instantiateVariableFont(f, {"wght": 900})
+    f = TTFont(str(path))
+    inst = instancer.instantiateVariableFont(f, axes)
     inst.flavor = None
     out = io.BytesIO()
     inst.save(out)
     return out.getvalue()
+
+
+def stack_cap(g: Geo) -> float:
+    """Cap height of a geometry in the runtime's two-line frame (widest word TARGET_W wide; see layout.ts)."""
+    ax0, _, ax1, _ = g.box("a")
+    bx0, _, bx1, _ = g.box("b")
+    return g.cap * TARGET_W / max(ax1 - ax0, bx1 - bx0)
 
 
 def main():
@@ -551,13 +566,15 @@ def main():
     ap.add_argument("--only", help="comma-separated keys to include (debug)")
     args = ap.parse_args()
 
-    final_bytes = final_font_bytes()
-    fin_a = shape(final_bytes, TEXT, FINAL_TRACKING, pairs=FINAL_PAIRS)
-    fin_b = shape(final_bytes, TEXT_B, FINAL_TRACKING, pairs=FINAL_PAIRS)
-    final_free = normalise(fin_a, None)
-    final_every = normalise(fin_b, None)
-    cap_ref = final_free.cap
-    print(f"final face cap height {cap_ref:.1f} units at {TARGET_W:.0f} wide", file=sys.stderr)
+    final_bytes = instance_bytes(FINAL_WOFF2, FINAL_AXES)
+    fin_a = shape(final_bytes, FINAL_A, FINAL_TRACKING, pairs=FINAL_PAIRS)
+    fin_b = shape(final_bytes, FINAL_B, FINAL_TRACKING, pairs=FINAL_PAIRS)
+    final_free = normalise(fin_a, None, (1.0, FINAL_STRETCH))
+    final_every = normalise(fin_b, None, (1.0, FINAL_STRETCH))
+    print(f"final face cap height {final_free.cap:.1f} units at {TARGET_W:.0f} wide", file=sys.stderr)
+    # the cycle's scale: the page's text face, as the hero first set it
+    ref_free = normalise(shape(instance_bytes(REF_WOFF2, {"wght": 900}), TEXT, REF_TRACKING, pairs={"ry": 0.03}), None)
+    cap_ref = ref_free.cap
 
     geometry: list[list] = []
     variants: list[list] = []  # [kind, geometry index, label, category]
@@ -681,7 +698,7 @@ def main():
         ("rows", "bodoni-moda", 22, 1),
         ("hollow", "orbitron-black", 8, 1),
     ]:
-        g = final_free if k == "final" else geo_of(k)
+        g = ref_free if k == "final" else geo_of(k)
         if g is None:
             continue
         rpc = rows_per_cap or 10
@@ -696,6 +713,7 @@ def main():
         "variants": [[v[0], v[1], v[2]] for v in variants],
         "keys": [v[4] for v in variants],
         "final": [geo_record(final_free, 1), geo_record(final_every, 1)],
+        "ref": [round(cap_ref, 1), round(stack_cap(ref_free), 1)],
         "wire": extras.get("wire"),
         "licences": licences,
     }
@@ -734,9 +752,12 @@ def write_ts(data: dict):
         "/** Control handles and on-curve points of each word for the \"wire\" variant: [handles, points] x 2. */",
         f"export const WIRE: readonly [string, string, string, string] = {j(data['wire'] or ['', '', '', ''])};",
         "",
-        "/** Schibsted Grotesk 900, -0.035em: \"Free money.\" and \"For everyone.\" (one decimal). */",
+        f"/** League Gothic (wdth {FINAL_AXES['wdth']}), {FINAL_TRACKING}em, {FINAL_STRETCH}x taller: \"{FINAL_A}\" and \"{FINAL_B}\" (one decimal). */",
         f"export const FINAL_FREE: Geometry = {j(data['final'][0])};",
         f"export const FINAL_EVERYONE: Geometry = {j(data['final'][1])};",
+        "",
+        "/** The cycle's reference cap height (the page's text face), one line and stacked: variants are sized against it. */",
+        f"export const CYCLE_REF: readonly [line: number, stack: number] = {j(data['ref'])};",
         "",
         "/** Licence of every family whose outlines are shipped here. */",
         f"export const LICENCES: Readonly<Record<string, string>> = {j(data['licences'])};",

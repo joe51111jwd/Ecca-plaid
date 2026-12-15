@@ -9,10 +9,10 @@ export const metadata: Metadata = {
 /** Sections 1 and 2 alone, so the cycle and the morph can be judged without the rest of the page. */
 export default function HeroLabPage() {
   return (
-    <main style={{ background: "#2164ff" }}>
+    <main style={{ background: "#3a7bff" }}>
       <FreeMoneyHero />
       {/* Room to scroll past the pin and see the stage release. */}
-      <div style={{ height: "100svh", background: "#2164ff" }} />
+      <div style={{ height: "100svh", background: "#3a7bff" }} />
     </main>
   );
 }

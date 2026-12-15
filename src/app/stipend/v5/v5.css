@@ -5,7 +5,7 @@
  */
 
 .v5 {
-  --v5-blue: #2164ff;
+  --v5-blue: #3a7bff;
   --v5-black: #000000;
   --v5-green: #91fc53;
   --v5-light: #ffffff;
@@ -33,6 +33,7 @@
 .v5 .v5h {
   --hero-ground: var(--v5-bg);
   --hero-ink: var(--v5-light);
+  --hero-accent: var(--v5-green);
 }
 
 /* The green: grows out of the tap, fast, and covers the whole screen until the phone scrolls away. */
@@ -264,7 +265,10 @@
 }
 
 .v5-tuner-panel {
-  width: 272px;
+  width: 288px;
+  max-height: calc(100svh - 92px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 14px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 16px;
@@ -361,6 +365,114 @@
 .v5-tuner-actions button:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.v5-tuner-swatches {
+  display: flex;
+  gap: 6px;
+  padding: 2px 0 6px 40px;
+}
+
+.v5-tuner-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+}
+
+.v5-tuner-swatch[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px rgba(20, 20, 22, 0.95),
+    0 0 0 3.5px #fff;
+}
+
+.v5-tuner-head--sub {
+  margin: 16px 0 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.v5-tuner-field {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+}
+
+.v5-tuner-field legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.v5-tuner-select {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font: inherit;
+}
+
+.v5-tuner-select option {
+  color: #000;
+}
+
+.v5-tuner-seg-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.v5-tuner-seg-opt {
+  position: relative;
+  cursor: pointer;
+}
+
+.v5-tuner-seg-opt input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.v5-tuner-seg-opt span {
+  display: grid;
+  place-items: center;
+  min-height: 30px;
+  padding: 2px 4px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.v5-tuner-seg-opt input:checked + span {
+  background: rgba(255, 255, 255, 0.92);
+  color: #141416;
+}
+
+.v5-tuner-seg-opt input:focus-visible + span {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.v5-tuner-replay {
+  width: 100%;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-weight: 600;
 }
 
 .v5-tuner :focus-visible {

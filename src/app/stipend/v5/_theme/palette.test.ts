@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_COLORS, mergeColors, normalizeHex, toCss } from "./palette";
+import { DEFAULT_COLORS, mergeColors, normalizeHex, SWATCHES, toCss } from "./palette";
 
 describe("normalizeHex", () => {
   it("accepts six-digit hex with or without #, any case", () => {
@@ -32,7 +32,16 @@ describe("toCss", () => {
   it("writes one declaration per colour", () => {
     const css = toCss(DEFAULT_COLORS);
     expect(css.split("\n")).toHaveLength(5);
-    expect(css).toContain("--v5-blue: #2164ff;");
+    expect(css).toContain("--v5-blue: #3a7bff;");
     expect(css).toContain("--v5-green: #91fc53;");
+  });
+});
+
+describe("SWATCHES", () => {
+  it("offers the brighter blues, the previous blue and the default, all valid", () => {
+    const blues = (SWATCHES["--v5-blue"] ?? []).map((s) => s.value);
+    expect(blues).toEqual(["#2164ff", "#2f6eff", "#3a7bff", "#4d8aff", "#0a84ff"]);
+    expect(blues).toContain(DEFAULT_COLORS["--v5-blue"]);
+    for (const b of blues) expect(normalizeHex(b)).toBe(b);
   });
 });

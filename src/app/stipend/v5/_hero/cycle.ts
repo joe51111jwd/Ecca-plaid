@@ -1,18 +1,26 @@
 /**
  * Timing of the "Free money." cycle: which variants play, in what order, and when each one lands.
  *
- * Every variant in the pool plays once per load (106 of the 108 drawn; see SKIP). The index of the variant on screen follows an ease-out curve,
- * i(t) = N (1 - (1 - t / T)^P): about one display frame (~16 ms) per variant at the start, then slower and slower, so
- * the last few hold visibly (≈ 90, 107, 140, 337 ms) before the final face lands at T, like a slot reel running down.
- * With N = 106, T = 3500 and P = 2, half the variants have flashed by within the first second.
+ * Every variant in the pool plays once per load (106 of the 108 drawn; see SKIP). The first variant is already on
+ * screen at first paint and holds still for HOLD_MS. Then the reel runs for RUN_MS: the index of the variant on screen
+ * follows an S-curve, i(t) = N s(t / RUN_MS) with s(u) = 10u^3 - 15u^4 + 6u^5, so it picks up speed gradually (the
+ * first faces hold ~340, 90, 60 ms), runs at about one display frame per variant through the middle, and slows down
+ * again the same way, the last face holding ~340 ms before the final face ticks in at CYCLE_MS.
  *
  * The order is shuffled every time and always ends on a short, legible run so the landing reads clearly.
  */
 
 import { variantIndex, VARIANT_COUNT } from "./variants";
 
-export const CYCLE_MS = 3500;
-const POWER = 2;
+/** The first variant holds this long (ms) before the reel starts. */
+export const HOLD_MS = 600;
+/** The reel itself (ms). */
+export const RUN_MS = 3500;
+/** When the final face lands (ms after the engine starts). */
+export const CYCLE_MS = HOLD_MS + RUN_MS;
+
+/** The reel's progress: an S-curve (smootherstep), 0 at u = 0 and 1 at u = 1, flat at both ends. */
+const reel = (u: number) => u * u * u * (10 + u * (6 * u - 15));
 
 /** Shown before hydration and as the first variant of every run: a fat-face serif, as far from the final as it gets. */
 export const FIRST_VARIANT = Math.max(0, variantIndex("abril-fatface"));
@@ -23,10 +31,13 @@ export const FIRST_VARIANT = Math.max(0, variantIndex("abril-fatface"));
  */
 const SKIP = ["ransom-3", "ransom-11"];
 
-/** Candidates for the slow run just before the landing: distinct, legible, unmistakable. */
+/**
+ * Candidates for the slow run just before the landing: distinct, legible, unmistakable, and none of them tall and
+ * condensed like the final face.
+ */
 const FINALE = [
   "led-final", "bungee", "extrude-archivo-black", "cinzel-decorative", "monofett", "silkscreen", "shrikhand",
-  "anton", "wire", "faster-one", "stripes-ultra", "rings-bagel-fat-one", "press-start-2p", "bodoni-moda",
+  "wire", "faster-one", "stripes-ultra", "rings-bagel-fat-one", "press-start-2p", "bodoni-moda",
   "pixel-archivo-black", "sonsie-one",
 ];
 /** The very last variant before the final face: a serif, script or blackletter, so the grotesk lands with contrast. */
@@ -53,9 +64,24 @@ export function buildSequence(rnd: () => number = Math.random): number[] {
   return [FIRST_VARIANT, ...rest, ...finale, last];
 }
 
-/** Start time (ms) of each entry of a sequence of length n; the final face lands at CYCLE_MS. */
+/**
+ * Start time (ms) of each entry of a sequence of length n: the first at 0, the second after the hold, the rest on
+ * the reel's S-curve; the final face lands at CYCLE_MS.
+ */
 export function startTimes(n: number): number[] {
-  return Array.from({ length: n }, (_, k) => CYCLE_MS * (1 - Math.pow(1 - k / n, 1 / POWER)));
+  return Array.from({ length: n }, (_, k) => (k === 0 ? 0 : HOLD_MS + RUN_MS * inverse(reel, k / n)));
+}
+
+/** u in [0, 1] with f(u) = y, for an increasing f with f(0) = 0 and f(1) = 1 (bisection). */
+function inverse(f: (u: number) => number, y: number) {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (f(mid) < y) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
 }
 
 /** Vertical offset (in cap heights, negative = up) of the final face t ms after it lands: drops in and settles. */

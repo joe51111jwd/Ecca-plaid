@@ -13,13 +13,13 @@ export default function HeroVariantsPage() {
   return (
     <main
       style={{
-        background: "#2164ff",
+        background: "#3a7bff",
         color: "#ffffff",
         display: "grid",
         gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
         gap: 12,
         padding: 12,
-        ["--hero-ground" as string]: "#2164ff",
+        ["--hero-ground" as string]: "#3a7bff",
       }}
     >
       {VARIANTS.map(([kind, , label], i) => (
